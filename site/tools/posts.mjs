@@ -18,6 +18,13 @@ export const ORIGIN = "https://splitlane.dev";
 // Newest first.
 export const POSTS = [
   {
+    slug: "why-not-just-tmux",
+    title: "Why not just tmux? What you can wire up yourself, and where it stops",
+    description:
+      "What tmux tells you about a waiting coding agent out of the box, what a few lines of config add, and the part I could not get from it.",
+    published: "2026-12-01",
+  },
+  {
     slug: "running-claude-code-sessions-at-once",
     title: "Running 4 to 7 Claude Code sessions at once (14 at peak)",
     description:
