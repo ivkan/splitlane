@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why not just tmux? What you can wire up yourself, and where it stops</title>
+<meta name="description" content="What tmux tells you about a waiting coding agent out of the box, what a few lines of config add, and the part I could not get from it.">
+<link rel="canonical" href="https://splitlane.dev/blog/why-not-just-tmux/">
+<meta name="theme-color" content="#fbfbfa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d0e10" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Splitlane">
+<meta property="og:url" content="https://splitlane.dev/blog/why-not-just-tmux/">
+<meta property="og:title" content="Why not just tmux? What you can wire up yourself, and where it stops">
+<meta property="og:description" content="What tmux tells you about a waiting coding agent out of the box, what a few lines of config add, and the part I could not get from it.">
+<meta property="og:image" content="https://splitlane.dev/blog/why-not-just-tmux/preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="The post's title next to Splitlane, where a Claude Code pane stopped on a permission prompt to run npm test reads 'waiting for you'.">
+<meta property="article:published_time" content="2026-12-01">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Why not just tmux? What you can wire up yourself, and where it stops">
+<meta name="twitter:description" content="What tmux tells you about a waiting coding agent out of the box, what a few lines of config add, and the part I could not get from it.">
+<meta name="twitter:image" content="https://splitlane.dev/blog/why-not-just-tmux/preview.png">
+<meta name="twitter:image:alt" content="The post's title next to Splitlane, where a Claude Code pane stopped on a permission prompt to run npm test reads 'waiting for you'.">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Splitlane blog" href="/blog/feed.xml">
+<link rel="preload" href="/fonts/geist-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/site.css">
+<script src="/js/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/img/logo-64.png" width="28" height="28" alt=""> Splitlane</a>
+    <nav class="nav" aria-label="Main">
+      <a class="wide" href="/#how">How it knows</a>
+      <a class="wide" href="/#phone">Phone</a>
+      <a href="/compare/">Compare</a>
+      <a href="/blog/" aria-current="page">Blog</a>
+      <a class="wide" href="https://github.com/ivkan/splitlane/blob/main/docs/user/index.md">Docs</a>
+      <a href="https://github.com/ivkan/splitlane">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<article class="page post" aria-labelledby="title">
+  <div class="wrap">
+    <div class="prose">
+      <p class="post-meta"><a href="/blog/">Blog</a> · <time datetime="2026-12-01">1 December 2026</time></p>
+      <h1 id="title">Why not just tmux? What you can wire up yourself, and where it stops</h1>
+
+      <p>Under a tool for running several coding agents, someone on HN put it this way: "What does this solve that isn't already solved by Tmux, Zellij or Herdr?" It's a fair question. tmux already gives you panes, sessions that outlive the terminal, and a scripting surface.</p>
+      <p>In the <a href="/blog/running-claude-code-sessions-at-once/">first post</a> I said I tried several tmux-based tools and stopped using them; in some of them the text output broke. That was the short answer. Here is the long one: what tmux tells you about a waiting agent out of the box, what you can add with a few lines of config, and the part I could not get from it.</p>
+
+      <h2 id="what-tmux-already-does-well">What tmux already does well</h2>
+      <p>If your agents run on a remote machine, tmux is the right tool and I would not argue. <code>tmux detach</code> and <code>tmux attach</code> keep sessions alive across a dropped SSH connection, it runs on any server without a display, and <code>send-keys</code> and <code>capture-pane</code> let a script type into a pane and read it back. Splitlane is local only: no SSH, no second machine.</p>
+      <p>This post is about four or five agents on your own machine. Which one is stopped and waiting for you right now?</p>
+
+      <h2 id="level-1-silence">Level 1: silence</h2>
+      <p>tmux can flag a window when its output stops. It works per window, not per pane, so it needs one agent per window:</p>
+      <pre class="code"><code># ~/.tmux.conf
+set -g monitor-silence 30</code></pre>
+      <p>With this, a window is marked in the status line after 30 seconds without output. Claude Code redraws a spinner while it works, so silence roughly means "not working". It does not say which of three things happened: a permission prompt, a question, or a finished turn. A session you already read and left alone is silent too.</p>
+
+      <h2 id="level-2-reading-the-screen">Level 2: reading the screen</h2>
+      <p>The next step is to look at what the agent drew:</p>
+      <pre class="code"><code>tmux capture-pane -p -t %3 | grep -v '^ *$' | tail -n 15 | grep -q 'Do you want to proceed' &amp;&amp; echo waiting</code></pre>
+      <p><code>capture-pane -p</code> prints the visible text of pane <code>%3</code>, the first <code>grep</code> drops the blank lines of a half-empty screen, and the last one looks for the permission prompt's wording. Many tmux-based agent managers do some form of this: match rules against the screen. It works until the agent changes its wording or layout in a release, and a permission prompt and an idle input box can look alike from the outside.</p>
+
+      <h2 id="level-3-let-the-agent-say-it">Level 3: let the agent say it</h2>
+      <p>Claude Code can run a command on its own events. <code>Notification</code> fires when a permission prompt has waited about six seconds, or about a minute after a turn if you have typed nothing, and <code>Stop</code> fires when a turn ends (per Claude Code's hooks docs, November 2026). tmux sets <code>TMUX_PANE</code> in every pane, and the hook inherits it, so the hook can label its own pane:</p>
+      <pre class="code"><code>{
+  "hooks": {
+    "Notification": [
+      { "hooks": [{ "type": "command",
+        "command": "tmux select-pane -t \"$TMUX_PANE\" -T 'waiting for you'" }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command",
+        "command": "tmux select-pane -t \"$TMUX_PANE\" -T 'done'" }] }
+    ]
+  }
+}</code></pre>
+      <p>That goes in <code>~/.claude/settings.json</code>. To see the label, turn on pane borders, and stop the agent from overwriting the title with its own:</p>
+      <pre class="code"><code># ~/.tmux.conf
+set -g pane-border-status top
+set -g pane-border-format ' #{pane_title} '
+set -g allow-set-title off   # tmux 3.5 or newer</code></pre>
+      <p>On an older tmux, start Claude Code with <code>CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1</code> instead.</p>
+      <p>And to list every waiting pane across all tmux sessions:</p>
+      <pre class="code"><code>tmux list-panes -a -F '#{session_name}:#{window_index}.#{pane_index} #{pane_title}' | grep 'waiting for you'</code></pre>
+      <p>Of the three levels, this is the one I'd keep. The state comes from the agent, not from the screen. It still has gaps:</p>
+      <ul>
+        <li><strong>Setting the label is the easy half.</strong> It also has to go back when you answer. A typed prompt can be caught with <code>UserPromptSubmit</code>, but approving a permission prompt is not a typed prompt, so <code>UserPromptSubmit</code> does not run and the label stays until something else resets it. <code>PostToolUse</code> can, but only after the approved command has finished. <code>Stop</code> does not run when you interrupt a turn.</li>
+        <li><strong><code>Notification</code> is not only permission prompts.</strong> It also fires when the input has sat idle, so a <code>done</code> pane can turn into <code>waiting for you</code> on its own. A hook entry can filter by notification type with a <code>matcher</code>: <code>permission_prompt</code> and <code>idle_prompt</code> are the two you want to tell apart.</li>
+        <li><strong>It is per agent.</strong> The JSON above is Claude Code's. Codex, Gemini and the rest each have their own hook mechanism or none, and each needs its own version of the script.</li>
+      </ul>
+
+      <h2 id="the-three-levels-side-by-side">The three levels side by side</h2>
+      <table class="table">
+        <thead>
+          <tr><th scope="col">Approach</th><th scope="col">What it tells you</th><th scope="col">Where it breaks</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row"><code>monitor-silence</code></th><td data-label="What it tells you">Working or not working</td><td data-label="Where it breaks">A permission prompt and a finished turn look the same</td></tr>
+          <tr><th scope="row"><code>capture-pane</code> + <code>grep</code></th><td data-label="What it tells you">Waiting, if the text matches</td><td data-label="Where it breaks">The agent changes its wording or layout</td></tr>
+          <tr><th scope="row">Agent hooks + pane titles</th><td data-label="What it tells you">Waiting or done, from the agent</td><td data-label="Where it breaks">Resetting the label; idle notifications without a <code>matcher</code>; one setup per agent</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="what-splitlane-does-instead">What Splitlane does instead</h2>
+      <p>Full disclosure: <a href="https://splitlane.dev">Splitlane</a> is my project, free, GPL-3.0-or-later. It takes the level 3 idea and moves it out of your config. For Claude Code and Codex it reads the agent's own session records (Claude Code's status file and transcript, Codex's rollout) plus the process tree under the pane. Eight more agents report through hooks: a shim on the pane's <code>PATH</code> writes each agent's hook entries when it starts and removes them when the agent exits, so there is nothing for you to maintain.</p>
+      <p>Each session shows one of five words: <code>starting</code>, <code>running</code>, <code>waiting for you</code>, <code>idle</code>, <code>failed</code>. A finished run you have not looked at stays marked until its pane is on screen, and <code>⌥⇥</code> jumps to the next session waiting for you.</p>
+      <p>The limits did not go away; they moved onto me. Reading records works for exactly two agents, and each has to be checked again when its record format changes. The last six agents (Copilot, Kiro, Factory, Antigravity, Openclaw, Amp) offer no hook surface Splitlane can use, so it knows only that the process is alive, and their row can say <code>running</code> while the agent is waiting for you. Release builds are macOS (Apple Silicon) and Linux; Windows builds from source.</p>
+
+      <h2 id="when-to-stay-on-tmux">When to stay on tmux</h2>
+      <p>If your agents live on a server, or you work over SSH, stay on tmux and add the level 3 hooks. If they run on your own machine and the question you keep asking is which one is waiting, that is the question Splitlane was built around.</p>
+      <p>If you've wired tmux to answer it some other way, I'd like to see the config.</p>
+    </div>
+
+    <div class="cta cta-left">
+      <a class="button" href="https://github.com/ivkan/splitlane/releases/latest">Download for macOS</a>
+      <a class="button quiet" href="/#install">All platforms</a>
+    </div>
+  </div>
+</article>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/img/logo-64.png" width="28" height="28" alt=""> Splitlane</a>
+    <nav aria-label="Footer">
+      <a href="https://github.com/ivkan/splitlane/blob/main/docs/user/index.md">Docs</a>
+      <a href="https://github.com/ivkan/splitlane/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="/compare/">Compare</a>
+      <a href="/blog/">Blog</a>
+      <a href="/blog/feed.xml">RSS</a>
+      <a href="https://app.splitlane.dev">Phone page</a>
+      <a href="https://github.com/ivkan/splitlane">GitHub</a>
+    </nav>
+    <p class="legal">Splitlane is free software under the <a href="https://github.com/ivkan/splitlane/blob/main/LICENSE">GPL-3.0-or-later</a>. Product names shown are trademarks of their owners, used only to identify those tools; Splitlane is not affiliated with or endorsed by them.</p>
+  </div>
+</footer>
+</body>
+</html>

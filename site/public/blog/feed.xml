@@ -9,6 +9,13 @@
     <!-- Each post is an <item> with <title>, <link>, <guid isPermaLink="true">,
          <pubDate> (RFC 822) and <description>, newest first. -->
     <item>
+      <title>Why not just tmux? What you can wire up yourself, and where it stops</title>
+      <link>https://splitlane.dev/blog/why-not-just-tmux/</link>
+      <guid isPermaLink="true">https://splitlane.dev/blog/why-not-just-tmux/</guid>
+      <pubDate>Tue, 01 Dec 2026 00:00:00 GMT</pubDate>
+      <description>What tmux tells you about a waiting coding agent out of the box, what a few lines of config add, and the part I could not get from it.</description>
+    </item>
+    <item>
       <title>Running 4 to 7 Claude Code sessions at once (14 at peak)</title>
       <link>https://splitlane.dev/blog/running-claude-code-sessions-at-once/</link>
       <guid isPermaLink="true">https://splitlane.dev/blog/running-claude-code-sessions-at-once/</guid>
