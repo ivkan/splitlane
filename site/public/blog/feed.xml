@@ -9,6 +9,13 @@
     <!-- Each post is an <item> with <title>, <link>, <guid isPermaLink="true">,
          <pubDate> (RFC 822) and <description>, newest first. -->
     <item>
+      <title>One agent hands out the work: coordinating agent sessions in Splitlane</title>
+      <link>https://splitlane.dev/blog/one-agent-hands-out-the-work/</link>
+      <guid isPermaLink="true">https://splitlane.dev/blog/one-agent-hands-out-the-work/</guid>
+      <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
+      <description>An agent in a pane can open other agent sessions, hand each a task, wait for its turn to end and read the answer. How the loop runs, what the exit codes of wait mean, and where it stops.</description>
+    </item>
+    <item>
       <title>Why not just tmux? What you can wire up yourself, and where it stops</title>
       <link>https://splitlane.dev/blog/why-not-just-tmux/</link>
       <guid isPermaLink="true">https://splitlane.dev/blog/why-not-just-tmux/</guid>
