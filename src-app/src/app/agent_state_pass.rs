@@ -1156,6 +1156,10 @@ impl SplitlaneApp {
         for asker in answered_by_closing {
             self.show_drive_questions(asker, cx);
         }
+        // Here as well as once a frame: a window nobody is looking at may not
+        // draw for a while, and a wait must be dated when it began, not when
+        // somebody looked.
+        self.observe_status_changes();
         if adopted_any {
             // Debounced and coalesced by `save_session` itself, and reached
             // only when an id actually moved - which is once per `/clear`, not

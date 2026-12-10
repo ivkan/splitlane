@@ -235,7 +235,21 @@ impl SplitlaneApp {
         rows
     }
 
+    /// Date every status change since the last look (see
+    /// [`crate::project::StatusMark`]). Every container, not only the active
+    /// one: a wait in a project nobody has open is the one that most needs
+    /// its age.
+    pub(crate) fn observe_status_changes(&mut self) {
+        let now = crate::project::now_unix_secs();
+        for container in &mut self.workspaces {
+            for thread in &mut container.threads {
+                thread.observe_status(now);
+            }
+        }
+    }
+
     pub(crate) fn sync_surface_facts(&mut self, cx: &mut gpui::Context<Self>) {
+        self.observe_status_changes();
         // "Cleared by being read", and this is where reading
         // happens: once a frame, over the panes of the active container, which
         // is exactly the set a person can see. Putting it on the row's click
