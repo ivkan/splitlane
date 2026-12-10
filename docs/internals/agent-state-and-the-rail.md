@@ -1726,6 +1726,25 @@ its screen, which is reading it. Going down the queue with `↓` therefore
 reads what it passes, and that is the cost of a right side that always shows
 the selected session.
 
+**Answering from the row.** A selected Claude Code session waiting on a
+menu gets one button per choice, the digits the phone would press. The menu
+is read from the bottom of the session's screen, not from its transcript,
+because the screen is what the digit lands on: a numbered list that is not
+the last thing drawn is not offered. At the press the screen is read again,
+and the digit is sent only if the session still waits and the menu still
+offers it. A choice that changes what the agent may do from then on - `don't
+ask again`, `always allow access`, `allow all edits during this session` - is
+never a button: it is decided in the terminal, where its whole sentence can
+be read. Since such choices are worded in more ways than a list can know,
+any yes that says more than `Yes` is kept there too, and a wrapped line is
+joined to its choice before the choice is judged: a label cut at `don't`
+would pass for an ordinary one. A line that does not start under its
+choice's text refuses the whole menu rather than guess at it. A choice after which the
+agent waits for what to do instead opens the session in its pane, since the
+Overview's right side cannot be typed into yet. Other agents get no buttons;
+Codex's question is not in its files, and a guess at its menu could press
+the wrong thing.
+
 **The right side is the screen as text, read sparingly.** Reading walks the
 session's whole history on the render thread, so it is read again only when
 the terminal has printed since, and at most every 300 ms while it prints.
