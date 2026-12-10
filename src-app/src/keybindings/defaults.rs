@@ -502,14 +502,16 @@ pub(super) const DEFAULTS: &[DefaultBinding] = &[
         action_name: "open_broadcast_groups",
         context: Some("Terminal"),
     },
-    // Attention Queue + Launch Pad. `secondary-shift-k`
+    // The Overview + Launch Pad. `secondary-shift-k`
     // and `secondary-shift-l` are unclaimed (taken set before this block:
     // d/e/w/n/q/j/t/z/=/s/a/g/space/b/m) and shadow no shell/readline/TUI
-    // chord (Ctrl+K kill-line is BARE ctrl, not ctrl+shift).
+    // chord (Ctrl+K kill-line is BARE ctrl, not ctrl+shift). The Overview's
+    // chord works from anywhere: it opens the screen and closes it again, and
+    // the screen itself holds the keyboard while it is open.
     DefaultBinding {
         key: "secondary-shift-k",
         action_name: "open_attention_queue",
-        context: Some("Terminal"),
+        context: None,
     },
     // The rail's `Active only` filter, `\u{2325}A` per the design - but never
     // while a terminal or a text field has the keyboard. Option+A types `\u{e5}`

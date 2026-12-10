@@ -394,7 +394,7 @@ impl SplitlaneApp {
             crate::app::waiting::chip_tooltip(chip),
         ))
         .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-            this.toggle_attention_queue(window, cx);
+            this.toggle_overview(window, cx);
             cx.stop_propagation();
         }));
         if crate::app::waiting::chip_hovers(chip.rung) {

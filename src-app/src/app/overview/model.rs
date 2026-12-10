@@ -22,10 +22,6 @@
 //! into another section under them. It stays where it was until another row
 //! is selected; the counts follow the real state at once.
 
-// The screen that draws this queue is built on top of it in a following
-// change; until then only the tests call it.
-#![allow(dead_code)]
-
 use std::collections::{HashMap, HashSet};
 
 /// An idle session leaves the queue after this long.
@@ -65,7 +61,12 @@ impl FactState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SessionKind {
     Agent,
-    Shell { command: Option<String> },
+    // Shells reach the queue with the commands running in them, which the
+    // facts do not read yet.
+    #[allow(dead_code)]
+    Shell {
+        command: Option<String>,
+    },
 }
 
 /// The session that opened this one.
@@ -117,8 +118,9 @@ pub(crate) struct GroupFact {
 }
 
 /// Which sessions the queue shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum OverviewFilter {
+    #[default]
     All,
     Group(u64),
     Project(usize),
@@ -233,7 +235,7 @@ pub(crate) enum Entry {
 }
 
 impl Entry {
-    fn key(&self) -> SessionKey {
+    pub(crate) fn key(&self) -> SessionKey {
         match self {
             Self::Row(row) => row.key,
             Self::Group(group) => group.lead.key,
@@ -596,6 +598,61 @@ fn section_len(queue: &OverviewQueue, section: Section) -> usize {
     }
 }
 
+/// One row a person can select, in the order the queue draws them, with the
+/// place it stands in - what [`HeldPlace`] records when it is selected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Stop {
+    pub(crate) key: SessionKey,
+    pub(crate) section: Section,
+    pub(crate) index: usize,
+}
+
+/// The rows ↑ and ↓ walk, top to bottom: Needs you, Finished, Working with
+/// the members of each open group under its lead, and Idle while it is open.
+pub(crate) fn stops(
+    queue: &OverviewQueue,
+    idle_open: bool,
+    open_groups: &HashSet<u64>,
+) -> Vec<Stop> {
+    let mut out = Vec::new();
+    let rows = |out: &mut Vec<Stop>, section: Section, rows: &[Row]| {
+        for (index, row) in rows.iter().enumerate() {
+            out.push(Stop {
+                key: row.key,
+                section,
+                index,
+            });
+        }
+    };
+    let entries = |out: &mut Vec<Stop>, section: Section, entries: &[Entry]| {
+        for (index, entry) in entries.iter().enumerate() {
+            out.push(Stop {
+                key: entry.key(),
+                section,
+                index,
+            });
+            if let Entry::Group(group) = entry
+                && surface_id(group.lead.key).is_some_and(|id| open_groups.contains(&id))
+            {
+                for (_, member) in &group.members {
+                    out.push(Stop {
+                        key: member.key,
+                        section,
+                        index,
+                    });
+                }
+            }
+        }
+    };
+    rows(&mut out, Section::NeedsYou, &queue.needs_you);
+    rows(&mut out, Section::Finished, &queue.finished);
+    entries(&mut out, Section::Working, &queue.working);
+    if idle_open {
+        entries(&mut out, Section::Idle, &queue.idle);
+    }
+    out
+}
+
 /// The time on a row: `waiting 6 min`, `failed 11 min`, `4 min ago`,
 /// `12 min`. Nothing when nothing measured it, rather than a number the app
 /// made up.
@@ -610,10 +667,10 @@ pub(crate) fn time_label(section: Section, state: FactState, secs: Option<u64>) 
     })
 }
 
-/// `now`, `6 min`, `1 h 12 min`, `2 d`.
+/// `< 1 min`, `6 min`, `1 h 12 min`, `2 d`.
 pub(crate) fn span_label(secs: u64) -> String {
     match secs {
-        0..60 => "now".to_string(),
+        0..60 => "< 1 min".to_string(),
         60..3_600 => format!("{} min", secs / 60),
         3_600..86_400 => {
             let minutes = (secs % 3_600) / 60;
@@ -821,6 +878,47 @@ mod tests {
         );
         assert!(queue.idle.is_empty(), "the idle member stays in its group");
         assert_eq!(queue.counts.working, 1);
+    }
+
+    /// The arrow keys walk the rows as they are drawn: an open group's
+    /// sessions under their lead, a folded Idle not at all.
+    #[test]
+    fn the_keys_walk_the_rows_as_drawn() {
+        let facts = [
+            fact(1, 0, FactState::Running, 26 * MIN),
+            opened_by(fact(2, 0, FactState::Running, 12 * MIN), 1),
+            opened_by(fact(3, 0, FactState::Waiting, MIN), 1),
+            fact(4, 0, FactState::Idle, 2 * MIN),
+            unread(fact(5, 0, FactState::Idle, MIN), MIN),
+        ];
+        let queue = build(&facts);
+        let walk = |idle_open: bool, open: &[u64]| -> Vec<(u64, Section)> {
+            stops(&queue, idle_open, &open.iter().copied().collect())
+                .into_iter()
+                .map(|stop| match stop.key {
+                    SessionKey::Surface(id) | SessionKey::Pane(id) => (id, stop.section),
+                })
+                .collect()
+        };
+        assert_eq!(
+            walk(false, &[]),
+            [
+                (3, Section::NeedsYou),
+                (5, Section::Finished),
+                (1, Section::Working)
+            ]
+        );
+        assert_eq!(
+            walk(true, &[1]),
+            [
+                (3, Section::NeedsYou),
+                (5, Section::Finished),
+                (1, Section::Working),
+                (2, Section::Working),
+                (3, Section::Working),
+                (4, Section::Idle)
+            ]
+        );
     }
 
     /// The coordinator waits while the sessions it opened work: it is in
@@ -1125,7 +1223,7 @@ mod tests {
             Some("1 h 12 min")
         );
         assert_eq!(label(Section::Working, FactState::Running, None), None);
-        assert_eq!(span_label(30), "now");
+        assert_eq!(span_label(30), "< 1 min");
         assert_eq!(span_label(2 * 3_600), "2 h");
         assert_eq!(span_label(3 * 86_400), "3 d");
     }

@@ -288,6 +288,44 @@ pub mod group {
     pub const FIELD: Pixels = px(20.);
 }
 
+/// The Overview: the queue of every session, and the selected one beside it.
+///
+/// Geometry, not type: the text sizes on this screen are the scale's own.
+pub mod overview {
+    use super::*;
+
+    /// A row that needs the reader, in Needs you or Finished.
+    pub const ROW: Pixels = px(40.);
+    /// A row of Working or Idle, a step quieter than the rows above it.
+    pub const QUIET_ROW: Pixels = px(34.);
+    /// A session drawn in its opener's bracket.
+    pub const MEMBER_ROW: Pixels = px(28.);
+    /// The column a row's name takes, so the texts beside it line up.
+    pub const NAME: Pixels = px(140.);
+    /// Between two sections of the queue.
+    pub const SECTION_GAP: Pixels = px(28.);
+    /// The state dot at the head of every row.
+    pub const DOT: f32 = 8.;
+    /// A project's dot in the thin rail: the rail's own dot size.
+    pub const PROJECT_DOT: f32 = 6.;
+    /// The project's mark: two letters on a tag.
+    pub const MARK_W: Pixels = px(20.);
+    pub const MARK_H: Pixels = px(16.);
+    /// Where the queue stops giving way to the selected session.
+    pub const QUEUE_MIN: Pixels = px(420.);
+    /// The selected session's side, when the window has room for it.
+    pub const DETAIL: Pixels = px(640.);
+    /// The filter's menu: room for a group's name beside `names private`.
+    pub const FILTER_MENU: Pixels = px(248.);
+    /// The column the labels under the selected session sit in.
+    pub const FACT_LABEL: Pixels = px(72.);
+    /// How much of the waiting colour tints the Needs you block. The light
+    /// theme takes more: at the dark theme's share the block's edge all but
+    /// disappears on white, and the block is held up by its dots alone.
+    pub const WAIT_TINT_DARK: f32 = 0.12;
+    pub const WAIT_TINT_LIGHT: f32 = 0.19;
+}
+
 /// Elevation, as `(y offset, blur radius)` in points.
 ///
 /// The **colour** is deliberately not here. Everything else in this file is a
