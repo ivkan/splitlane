@@ -170,8 +170,8 @@ actions!(
         ToggleBroadcastMember,
         OpenBroadcastGroups,
         // Triage & launch.
-        // `OpenAttentionQueue` lists every WaitingForInput session
-        // cross-workspace with its question + wait time; `OpenLaunchPad`
+        // `OpenAttentionQueue` opens the Overview, the queue of every session
+        // across projects (the name is kept: keymaps refer to it); `OpenLaunchPad`
         // opens the preset library and the editor for one. It used to be the
         // worktree + split + agent + prefill modal; both halves of that are
         // on the rail now (`+ agent`, `+ worktree`).

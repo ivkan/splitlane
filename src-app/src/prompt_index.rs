@@ -119,6 +119,11 @@ impl SessionPrompts {
         self.prompts.push(Prompt { text, lower, at });
     }
 
+    /// The newest thing the person wrote.
+    pub(crate) fn last(&self) -> Option<&str> {
+        self.prompts.last().map(|prompt| prompt.text.as_str())
+    }
+
     /// What the person wrote, in order, cut to fit a tooltip: every prompt
     /// of a short session, or the first and the last few of a long one.
     pub(crate) fn outline(&self) -> Vec<OutlineLine> {

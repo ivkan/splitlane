@@ -220,6 +220,9 @@ impl SplitlaneApp {
 
         let changed = idx != self.active_idx;
         self.dismiss_transient_surfaces();
+        // Showing a project's panes leaves the Overview, which takes the
+        // same area.
+        self.overview = None;
         self.active_idx = idx;
         // Switching container shows its panes, because that is all a
         // container has to show. The diff host is app-wide and follows the

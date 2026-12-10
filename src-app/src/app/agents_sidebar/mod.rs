@@ -155,6 +155,14 @@ impl SplitlaneApp {
             .flex()
             .flex_col();
 
+        // The Overview's row stands first, above the search, whatever the
+        // rail is showing. While the Overview is open the rail thins to the
+        // projects with something going on; see `app/overview/rail.rs`.
+        sidebar = sidebar.child(self.render_overview_rail_entry(ui, cx));
+        if self.overview_open() {
+            sidebar = sidebar.child(self.render_overview_rail_list(ui, cx));
+            return self.finish_rail(sidebar, ui, window, cx);
+        }
         sidebar = sidebar.child(self.render_rail_search(ui, cx));
 
         // The one section label, fixed above the scroll area with its own
@@ -256,6 +264,18 @@ impl SplitlaneApp {
         {
             sidebar = sidebar.child(line);
         }
+        self.finish_rail(sidebar, ui, window, cx)
+    }
+
+    /// The rail's foot: its banners, then the limits and the door to the
+    /// application layer. The same under the full rail and the thin one.
+    fn finish_rail(
+        &mut self,
+        mut sidebar: gpui::Div,
+        ui: crate::theme::UiColors,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
         for banner in self.render_sidebar_banners(cx) {
             sidebar = sidebar.child(banner);
         }

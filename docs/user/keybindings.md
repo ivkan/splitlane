@@ -65,7 +65,7 @@ while a particular kind of surface has keyboard focus.
 | `new_home_agent` | New agent in the home directory | unassigned | unassigned | anywhere |
 | `new_worktree` | New worktree in the active project | unassigned | unassigned | anywhere |
 | `jump_next_waiting` | Jump to the next session waiting for you | `⌥⇥` | `Ctrl+Shift+J` | anywhere |
-| `open_attention_queue` | Attention queue | `⌘⇧K` | `Ctrl+Shift+K` | terminal |
+| `open_attention_queue` | Overview | `⌘⇧K` | `Ctrl+Shift+K` | anywhere |
 | `toggle_active_only` | Show active sessions only | `⌥A` | `Alt+A` | outside a terminal or text field |
 | `open_running` | Running sessions and commands | `⌥⌘P` | `Ctrl+Alt+P` | anywhere |
 | `open_composer` | Send to agent | `⌘⇧Space` | `Ctrl+Shift+Space` | terminal |

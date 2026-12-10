@@ -1390,15 +1390,12 @@ struct SplitlaneApp {
     broadcast_picker_renaming: Option<usize>,
     broadcast_picker_error: Option<String>,
     broadcast_picker_focus: FocusHandle,
-    /// Attention Queue overlay - visibility,
-    /// keyboard cursor, key-routing focus handle. Rows are derived live
-    /// from `agent_sessions` on every render, never stored.
-    attention_queue_open: bool,
-    attention_queue_selected: usize,
-    attention_queue_focus: FocusHandle,
-    /// The Activity list's scroll position, moved by the arrow keys so the
-    /// chosen row stays in view once the list is longer than the card.
-    attention_queue_scroll: gpui::ScrollHandle,
+    /// The Overview, while it takes the main area (`app::overview`).
+    overview: Option<crate::app::overview::OverviewState>,
+    overview_focus: FocusHandle,
+    /// The queue's scroll position, moved by the arrow keys so the selected
+    /// row stays in view.
+    overview_scroll: gpui::ScrollHandle,
     /// Leaving the app while an agent is mid-turn asks first
     /// (`app::exit_guard`). `Some` while the card is up.
     pending_exit: Option<crate::app::exit_guard::ExitIntent>,
@@ -1961,7 +1958,14 @@ impl Render for SplitlaneApp {
         // surface - an agent session, a shell, the diff, a document - is a
         // pane's content, and the two full-area branches that used to stand
         // beside this one are gone with the second world they belonged to.
-        let showing_panes = !settings_open;
+        // Settings is the application layer: opening it leaves the Overview,
+        // so closing it lands on the panes with the keyboard rather than on
+        // an Overview nobody focused.
+        if settings_open {
+            self.overview = None;
+        }
+        let overview_open = self.overview.is_some();
+        let showing_panes = !settings_open && !overview_open;
         let terminal_material_visible =
             !settings_open && showing_panes && terminal_surface_mounted && terminal_material_active;
         let native_material_active = native_backdrop_material_active(
@@ -1981,7 +1985,9 @@ impl Render for SplitlaneApp {
         };
         let app_backdrop_bg =
             crate::app::constants::cockpit_backdrop_background(shell_color, native_material_active);
-        let panel_bg = if settings_open || !showing_panes {
+        // The Overview's two cards lie on the desk the way panes do, so it
+        // takes the panes area's colour rather than Settings' flat sheet.
+        let panel_bg = if settings_open || (!showing_panes && !overview_open) {
             ui.base
         } else if terminal_material_visible {
             gpui::transparent_black()
@@ -2148,7 +2154,7 @@ impl Render for SplitlaneApp {
                     sessions_sidebar_mounted,
                     Some(&self.agent_sessions.sessions_focus),
                 ),
-                (self.attention_queue_open, Some(&self.attention_queue_focus)),
+                (overview_open, Some(&self.overview_focus)),
                 (self.pending_exit.is_some(), Some(&self.exit_confirm_focus)),
                 (
                     self.broadcast_picker_open,
@@ -2200,13 +2206,13 @@ impl Render for SplitlaneApp {
             }
         }
         if std::mem::take(&mut self.pending_waiting_chip) {
-            self.toggle_attention_queue(window, cx);
+            self.toggle_overview(window, cx);
         }
         // The project toolbar sits above whatever surface the selection shows,
         // inside the panel. Settings is the application layer and has no
         // container, so it has no toolbar either. Under a system frame the
         // toolbar also carries the waiting chip and the palette hint.
-        let project_toolbar = (!settings_open)
+        let project_toolbar = (!settings_open && !overview_open)
             .then(|| self.render_project_toolbar(!draws_title_bar, ui, cx))
             .flatten();
         let main_content = if self.settings_section.is_some() {
@@ -2214,6 +2220,10 @@ impl Render for SplitlaneApp {
             // selected: the left rail becomes the settings nav (below) and
             // this panel shows the active section body.
             self.render_settings_content_panel(cx).into_any_element()
+        } else if overview_open {
+            // The Overview takes the whole main area, so no pane is drawn
+            // beside it: the selected session has one place on screen.
+            self.render_overview(window, cx)
         } else if let Some(ws) = self.active_workspace() {
             if let Some(root) = &ws.root {
                 let app_weak = cx.weak_entity();
@@ -3055,18 +3065,6 @@ impl Render for SplitlaneApp {
         // to them. They render only while the panes surface is the one on
         // screen; the same predicate refuses the action at its entry point,
         // so the refusal is visible rather than silent.
-        if self.attention_queue_open && showing_panes {
-            // The queue hangs off the waiting chip, and the chip is not always
-            // in the same row: it sits in the title bar when the app draws one
-            // and moves into the project toolbar when the platform draws the
-            // frame instead. The popover follows it either way.
-            let queue_anchor = if draws_title_bar {
-                title_bar_h
-            } else {
-                crate::ui_tokens::row::TOOLBAR
-            };
-            app_content = app_content.child(self.render_attention_queue(queue_anchor, cx));
-        }
         if self.worktree_dialog.is_some() {
             app_content = app_content.child(self.render_worktree_dialog(cx));
         }

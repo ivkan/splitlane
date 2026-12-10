@@ -1,0 +1,1542 @@
+//! The Overview screen: the queue of every session across projects on the
+//! left, the selected session on the right.
+//!
+//! It takes the whole main area, the way Settings does, so no pane is drawn
+//! while it is open. Showing a project's panes - a click in the rail, `Open in
+//! pane`, a jump to a waiting session - leaves it.
+//!
+//! The right side shows the selected session's screen as text, read from its
+//! terminal the way `splitlane read` reads it, and re-read only when the
+//! terminal has printed something since.
+
+use std::collections::HashSet;
+
+use gpui::{
+    AnyElement, ClickEvent, Context, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
+    SharedString, Styled, Window, div, prelude::*, px,
+};
+
+use crate::SplitlaneApp;
+use crate::app::overview::model::{
+    self, Bracket, CoordinatorGroup, Entry, FactState, HeldPlace, OverviewFilter, OverviewQueue,
+    Row, RowName, Section, SessionKey,
+};
+use crate::app::waiting::WaitingStop;
+use crate::ui_primitives::{AnimatedHoverExt, lerp_color};
+use crate::ui_tokens as tok;
+
+/// How many of the selected session's last lines the right side keeps.
+const SNAPSHOT_LINES: usize = 120;
+
+/// How often the selected session's screen is read again while it prints.
+/// Reading is a walk of its whole history on the render thread, so a busy
+/// agent must not cost it on every frame.
+const SNAPSHOT_EVERY: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// How often the Overview repaints by itself, so the times on its rows and
+/// the selected screen move while nothing else is redrawing the window.
+const TICK: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// What the Overview remembers while it is open.
+#[derive(Default)]
+pub(crate) struct OverviewState {
+    pub(crate) selected: Option<SessionKey>,
+    /// Where the selected row stood when it was selected.
+    pub(crate) held: Option<HeldPlace>,
+    /// Which sessions are shown. A project is kept by its id, not its place
+    /// in the list, so closing a project above it does not move the filter.
+    pub(crate) filter: ChosenFilter,
+    /// `Idle · N` unfolded.
+    pub(crate) idle_open: bool,
+    /// Coordinators whose sessions are shown under them.
+    pub(crate) open_groups: HashSet<u64>,
+    /// The thin rail lists every project, not only the active ones.
+    pub(crate) all_projects: bool,
+    /// The filter's menu is down.
+    pub(crate) filter_open: bool,
+    /// Repaints while the Overview is open; dropped with it.
+    _ticker: Option<gpui::Task<()>>,
+    snapshot: Option<Snapshot>,
+}
+
+/// The filter as chosen: [`OverviewFilter`] with a project named by its id.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum ChosenFilter {
+    #[default]
+    All,
+    Group(u64),
+    Project(u64),
+}
+
+/// The selected session's screen as text, and the output it was read at.
+struct Snapshot {
+    terminal: gpui::EntityId,
+    generation: u64,
+    read_at: std::time::Instant,
+    lines: Vec<SharedString>,
+}
+
+impl SplitlaneApp {
+    pub(crate) fn overview_open(&self) -> bool {
+        self.overview.is_some()
+    }
+
+    /// `⌘⇧K` and the title bar's chip: open the Overview, or leave it.
+    pub(crate) fn toggle_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.overview.is_some() {
+            self.close_overview(window, cx);
+        } else {
+            self.open_overview(window, cx);
+        }
+    }
+
+    /// Open the Overview with the first session that needs the reader
+    /// selected, or nothing when none does.
+    pub(crate) fn open_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings_section.is_some() {
+            self.close_settings(cx);
+        }
+        let ticker = cx.spawn(async move |this, cx| {
+            loop {
+                smol::Timer::after(TICK).await;
+                let open = this
+                    .update(cx, |this, cx| {
+                        cx.notify();
+                        this.overview.is_some()
+                    })
+                    .unwrap_or(false);
+                if !open {
+                    break;
+                }
+            }
+        });
+        self.overview = Some(OverviewState {
+            _ticker: Some(ticker),
+            ..OverviewState::default()
+        });
+        // Seen in a list, so the chip stops calling. Only looking at a session
+        // reads its result: see `overview_select`.
+        self.acknowledge_unseen_marks(cx);
+        let first = self
+            .overview_queue_now(cx)
+            .needs_you
+            .first()
+            .map(|row| row.key);
+        if let Some(key) = first {
+            self.overview_select(key, cx);
+        }
+        self.overview_focus.focus(window, cx);
+        cx.notify();
+    }
+
+    /// Leave the Overview for the project that was showing before it.
+    pub(crate) fn close_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.overview = None;
+        if let Some(ws) = self.workspaces.get_mut(self.active_idx) {
+            ws.focus_first(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// The queue as it stands now.
+    pub(crate) fn overview_queue_now(&self, cx: &Context<Self>) -> OverviewQueue {
+        let (facts, projects) = self.overview_facts(cx);
+        let (filter, selected, held) = self
+            .overview
+            .as_ref()
+            .map(|state| (state.filter, state.selected, state.held))
+            .unwrap_or((ChosenFilter::All, None, None));
+        model::overview_queue(
+            &facts,
+            &projects,
+            self.resolve_filter(filter),
+            selected,
+            held,
+        )
+    }
+
+    /// The chosen filter against the projects as they are now. A project that
+    /// has been closed filters nothing out.
+    fn resolve_filter(&self, chosen: ChosenFilter) -> OverviewFilter {
+        match chosen {
+            ChosenFilter::All => OverviewFilter::All,
+            ChosenFilter::Group(id) => OverviewFilter::Group(id),
+            ChosenFilter::Project(id) => self
+                .workspaces
+                .iter()
+                .position(|ws| ws.id == id)
+                .map_or(OverviewFilter::All, OverviewFilter::Project),
+        }
+    }
+
+    /// Select one session: it stays where it stands until another is
+    /// selected, and looking at it reads its result.
+    pub(crate) fn overview_select(&mut self, key: SessionKey, cx: &mut Context<Self>) {
+        let queue = self.overview_queue_now(cx);
+        let Some(state) = self.overview.as_ref() else {
+            return;
+        };
+        let place = model::stops(&queue, state.idle_open, &state.open_groups)
+            .into_iter()
+            .find(|stop| stop.key == key)
+            .or_else(|| {
+                // A row not in the walk - Idle folded - is held where the
+                // model put it.
+                model::stops(&queue, true, &state.open_groups)
+                    .into_iter()
+                    .find(|stop| stop.key == key)
+            });
+        if let Some(state) = self.overview.as_mut() {
+            state.selected = Some(key);
+            state.held = place.map(|stop| HeldPlace {
+                key,
+                section: stop.section,
+                index: stop.index,
+            });
+            state.snapshot = None;
+        }
+        if let SessionKey::Surface(thread_id) = key {
+            self.clear_unseen_mark(thread_id, cx);
+            self.read_prompts_of(thread_id, cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn handle_overview_key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let key = event.keystroke.key.as_str();
+        let modified = event.keystroke.modifiers.modified();
+        if modified {
+            return;
+        }
+        match key {
+            "escape" if self.overview.as_ref().is_some_and(|s| s.filter_open) => {
+                if let Some(state) = self.overview.as_mut() {
+                    state.filter_open = false;
+                }
+                cx.notify();
+            }
+            "escape" => self.close_overview(window, cx),
+            "up" | "down" => {
+                let queue = self.overview_queue_now(cx);
+                let Some(state) = self.overview.as_ref() else {
+                    return;
+                };
+                let stops = model::stops(&queue, state.idle_open, &state.open_groups);
+                if stops.is_empty() {
+                    return;
+                }
+                let at = state
+                    .selected
+                    .and_then(|key| stops.iter().position(|stop| stop.key == key));
+                let next = match (key, at) {
+                    ("down", None) => 0,
+                    ("up", None) => stops.len() - 1,
+                    ("down", Some(at)) => (at + 1).min(stops.len() - 1),
+                    (_, Some(at)) => at.saturating_sub(1),
+                    _ => return,
+                };
+                let target = stops[next].key;
+                self.overview_select(target, cx);
+                self.overview_scroll.scroll_to_item(next);
+            }
+            "enter" => {
+                if let Some(key) = self.overview.as_ref().and_then(|state| state.selected) {
+                    self.overview_open_in_pane(key, window, cx);
+                }
+            }
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+
+    /// Where a session lives in the panes.
+    fn overview_stop(&self, key: SessionKey, cx: &Context<Self>) -> Option<WaitingStop> {
+        match key {
+            SessionKey::Surface(thread_id) => {
+                crate::project::find_surface(&self.workspaces, thread_id).map(WaitingStop::Surface)
+            }
+            SessionKey::Pane(surface_id) => {
+                for (ws_idx, ws) in self.workspaces.iter().enumerate() {
+                    let Some(root) = &ws.root else { continue };
+                    for pane in root.collect_leaves() {
+                        let found = pane.read(cx).tabs.iter().position(|tab| {
+                            tab.as_terminal()
+                                .is_some_and(|t| t.entity_id().as_u64() == surface_id)
+                        });
+                        if let Some(tab_idx) = found {
+                            return Some(WaitingStop::Pane {
+                                ws_idx,
+                                pane,
+                                tab_idx,
+                            });
+                        }
+                    }
+                }
+                None
+            }
+        }
+    }
+
+    /// The terminal a session runs in, on screen or not.
+    fn overview_terminal(
+        &self,
+        key: SessionKey,
+        cx: &Context<Self>,
+    ) -> Option<gpui::Entity<crate::terminal::TerminalView>> {
+        match key {
+            SessionKey::Surface(thread_id) => self.terminal_of(thread_id, cx),
+            SessionKey::Pane(surface_id) => self
+                .held_terminals(cx)
+                .into_iter()
+                .map(|(terminal, _)| terminal)
+                .find(|terminal| terminal.entity_id().as_u64() == surface_id),
+        }
+    }
+
+    /// `Open in pane` and Enter: show the session where it lives, which
+    /// leaves the Overview.
+    pub(crate) fn overview_open_in_pane(
+        &mut self,
+        key: SessionKey,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(stop) = self.overview_stop(key, cx) else {
+            return;
+        };
+        self.jump_cursor = self.stop_key(&stop, cx);
+        self.go_to_stop(stop, window, cx);
+    }
+
+    /// `Stop`: the key that ends the agent's turn, as `splitlane interrupt`
+    /// sends it. Offered only for an agent whose key is known and only while
+    /// its turn runs - on an idle input line the same key means something else.
+    fn overview_interrupt(&mut self, thread_id: u64, cx: &mut Context<Self>) {
+        let Some(key) = self.overview_interrupt_key(thread_id) else {
+            return;
+        };
+        if let Some(terminal) = self.terminal_of(thread_id, cx)
+            && let Err(error) = terminal.read(cx).send_keystroke(key)
+        {
+            log::warn!("overview: stop key not sent: {error}");
+        }
+    }
+
+    fn overview_interrupt_key(&self, thread_id: u64) -> Option<&'static str> {
+        let thread = self.thread_by_id(thread_id)?;
+        if thread.status != crate::project::ThreadStatus::Thinking {
+            return None;
+        }
+        thread
+            .terminal_agent
+            .and_then(crate::agent_launcher::TerminalAgent::interrupt_key)
+    }
+
+    /// Bring the selected session's prompts up to date, off the render
+    /// thread. The right side draws what was read last until this returns.
+    fn read_prompts_of(&self, thread_id: u64, cx: &mut Context<Self>) {
+        let Some(path) = self
+            .thread_by_id(thread_id)
+            .and_then(crate::claude_sessions::transcript_path)
+        else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            smol::unblock(move || {
+                crate::prompt_index::prompts_of(crate::agent_sessions::SessionAgent::Claude, &path)
+            })
+            .await;
+            let _ = this.update(cx, |_, cx| cx.notify());
+        })
+        .detach();
+    }
+
+    /// The selected session's last lines, re-read only when its terminal has
+    /// printed since the last read.
+    fn overview_snapshot(&mut self, key: SessionKey, cx: &Context<Self>) -> Vec<SharedString> {
+        let Some(terminal) = self.overview_terminal(key, cx) else {
+            return Vec::new();
+        };
+        let id = terminal.entity_id();
+        let generation = terminal.read(cx).terminal.output_generation;
+        if let Some(snapshot) = self.overview.as_ref().and_then(|s| s.snapshot.as_ref())
+            && snapshot.terminal == id
+            && (snapshot.generation == generation || snapshot.read_at.elapsed() < SNAPSHOT_EVERY)
+        {
+            return snapshot.lines.clone();
+        }
+        let text = terminal
+            .read(cx)
+            .terminal
+            .extract_text()
+            .unwrap_or_default();
+        let lines = last_lines(&text, SNAPSHOT_LINES);
+        if let Some(state) = self.overview.as_mut() {
+            state.snapshot = Some(Snapshot {
+                terminal: id,
+                generation,
+                read_at: std::time::Instant::now(),
+                lines: lines.clone(),
+            });
+        }
+        lines
+    }
+}
+
+/// The last `n` lines of a screen read, with the blank lines under the
+/// cursor dropped: a screen is mostly empty below its prompt.
+fn last_lines(text: &str, n: usize) -> Vec<SharedString> {
+    let lines: Vec<&str> = text.lines().collect();
+    let end = lines
+        .iter()
+        .rposition(|line| !line.trim().is_empty())
+        .map_or(0, |at| at + 1);
+    let start = end.saturating_sub(n);
+    lines[start..end]
+        .iter()
+        .map(|line| SharedString::from(line.trim_end().to_string()))
+        .collect()
+}
+
+/// Two letters that tell a project from its neighbours on a row.
+pub(crate) fn project_mark(title: &str) -> SharedString {
+    let letters: String = title
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .take(2)
+        .filter_map(|word| word.chars().next())
+        .collect();
+    let mark = if letters.chars().count() >= 2 {
+        letters
+    } else {
+        title
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .take(2)
+            .collect()
+    };
+    SharedString::from(mark.to_lowercase())
+}
+
+/// The fill behind the Needs you block: the waiting colour, a little
+/// stronger on a light theme.
+fn wait_tint(ui: crate::theme::UiColors) -> gpui::Hsla {
+    let share = if ui.base.l > 0.5 {
+        tok::overview::WAIT_TINT_LIGHT
+    } else {
+        tok::overview::WAIT_TINT_DARK
+    };
+    ui.attention.opacity(share)
+}
+
+fn state_dot(
+    id: SharedString,
+    state: FactState,
+    unread: bool,
+    ui: crate::theme::UiColors,
+) -> AnyElement {
+    use crate::app::announce::DotFill;
+    let fill = match state {
+        FactState::Waiting => DotFill::Solid(ui.attention),
+        FactState::Failed => DotFill::Solid(ui.agent_error),
+        FactState::Running => DotFill::Solid(ui.accent),
+        FactState::Starting => DotFill::Ring(ui.muted),
+        // The rail's own mark for a result nobody has read: hollow, in the
+        // accent - news, not a request, and not the project's colour either.
+        FactState::Idle if unread => DotFill::Ring(ui.accent),
+        FactState::Idle => DotFill::Solid(ui.faint.opacity(0.5)),
+    };
+    crate::app::announce::announceable_dot(id, tok::overview::DOT, fill, ui.attention, None)
+}
+
+fn state_word(state: FactState) -> &'static str {
+    match state {
+        FactState::Starting => "starting",
+        FactState::Running => "running",
+        FactState::Waiting => "waiting for you",
+        FactState::Failed => "failed",
+        FactState::Idle => "idle",
+    }
+}
+
+fn mark_tag(mark: SharedString, ui: crate::theme::UiColors) -> AnyElement {
+    div()
+        .flex_none()
+        .w(tok::overview::MARK_W)
+        .h(tok::overview::MARK_H)
+        .rounded(tok::radius::BADGE)
+        .bg(ui.tag_fill)
+        .flex()
+        .items_center()
+        .justify_center()
+        .font_family(tok::font::MONO)
+        .text_size(tok::mono::HINT)
+        .text_color(ui.text_secondary)
+        .child(mark)
+        .into_any_element()
+}
+
+fn lock_tag(ui: crate::theme::UiColors) -> AnyElement {
+    div()
+        .flex_none()
+        .w(tok::overview::MARK_W)
+        .h(tok::overview::MARK_H)
+        .rounded(tok::radius::BADGE)
+        .bg(ui.tag_fill)
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            gpui::svg()
+                .size(tok::mono::LABEL)
+                .path("icons/lock.svg")
+                .text_color(ui.text_secondary),
+        )
+        .into_any_element()
+}
+
+fn small_tag(text: String, ui: crate::theme::UiColors) -> AnyElement {
+    div()
+        .flex_none()
+        .px(tok::space::SM)
+        .rounded(tok::radius::BADGE)
+        .bg(ui.tag_fill)
+        .font_family(tok::font::MONO)
+        .text_size(tok::mono::PATH)
+        .text_color(ui.text_secondary)
+        .whitespace_nowrap()
+        .child(text)
+        .into_any_element()
+}
+
+fn section_heading(label: &'static str, count: usize, ui: crate::theme::UiColors) -> AnyElement {
+    div()
+        .flex()
+        .gap(tok::space::MD)
+        .px(tok::space::LG)
+        .mb(tok::space::MD)
+        .font_family(tok::font::MONO)
+        .text_size(tok::mono::ROW)
+        .text_color(ui.text_secondary)
+        .child(label)
+        .child(div().text_color(ui.muted).child(format!("\u{b7} {count}")))
+        .into_any_element()
+}
+
+fn key_id(prefix: &str, key: SessionKey) -> SharedString {
+    match key {
+        SessionKey::Surface(id) => format!("{prefix}-s{id}").into(),
+        SessionKey::Pane(id) => format!("{prefix}-p{id}").into(),
+    }
+}
+
+impl SplitlaneApp {
+    /// The main area while the Overview is open.
+    pub(crate) fn render_overview(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let _ = window;
+        let ui = crate::theme::ui_colors();
+        let queue = self.overview_queue_now(cx);
+        let Some(state) = self.overview.as_ref() else {
+            return div().into_any_element();
+        };
+        let selected = state.selected;
+        let idle_open = state.idle_open;
+        let open_groups = state.open_groups.clone();
+
+        let mut list = div()
+            .flex_none()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(tok::overview::SECTION_GAP);
+
+        if !queue.needs_you.is_empty() {
+            let mut block = div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .pt(tok::space::LG)
+                .px(tok::space::SM)
+                .pb(tok::space::SM)
+                .rounded(tok::radius::PANEL)
+                .bg(wait_tint(ui))
+                .child(section_heading("NEEDS YOU", queue.counts.needs_you, ui));
+            for row in &queue.needs_you {
+                block =
+                    block.child(self.overview_row(row, Section::NeedsYou, selected, true, ui, cx));
+            }
+            list = list.child(block);
+        }
+        if !queue.finished.is_empty() {
+            let mut block = div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .px(tok::space::SM)
+                .child(section_heading("FINISHED", queue.counts.finished, ui));
+            for row in &queue.finished {
+                block =
+                    block.child(self.overview_row(row, Section::Finished, selected, false, ui, cx));
+            }
+            list = list.child(block);
+        }
+        if !queue.working.is_empty() {
+            let mut block = div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .px(tok::space::SM)
+                .child(section_heading("WORKING", queue.counts.working, ui));
+            for entry in &queue.working {
+                block = block.child(self.overview_entry(
+                    entry,
+                    Section::Working,
+                    selected,
+                    &open_groups,
+                    ui,
+                    cx,
+                ));
+            }
+            list = list.child(block);
+        }
+        if !queue.idle.is_empty() {
+            let mut block = div().flex().flex_col().gap(px(2.)).px(tok::space::SM);
+            block = block.child(
+                div()
+                    .id("overview-idle-toggle")
+                    .flex()
+                    .items_center()
+                    .gap(tok::space::SM)
+                    .h(tok::overview::QUIET_ROW)
+                    .px(tok::space::LG)
+                    .border_t_1()
+                    .border_color(ui.divider)
+                    .text_size(tok::text::ROW)
+                    .text_color(ui.muted)
+                    .cursor_pointer()
+                    .child(format!("Idle \u{b7} {}", queue.counts.idle))
+                    .child(
+                        gpui::svg()
+                            .size(tok::mono::LABEL)
+                            .path(if idle_open {
+                                "icons/chevron-down.svg"
+                            } else {
+                                "icons/chevron-right.svg"
+                            })
+                            .text_color(ui.muted),
+                    )
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        if let Some(state) = this.overview.as_mut() {
+                            state.idle_open = !state.idle_open;
+                        }
+                        cx.notify();
+                    })),
+            );
+            if idle_open {
+                for entry in &queue.idle {
+                    block = block.child(self.overview_entry(
+                        entry,
+                        Section::Idle,
+                        selected,
+                        &open_groups,
+                        ui,
+                        cx,
+                    ));
+                }
+            }
+            list = list.child(block);
+        }
+        if queue.needs_you.is_empty()
+            && queue.finished.is_empty()
+            && queue.working.is_empty()
+            && queue.idle.is_empty()
+        {
+            list = list.child(
+                div()
+                    .px(tok::space::LG)
+                    .text_size(tok::text::BODY)
+                    .text_color(ui.text_tertiary)
+                    .child("No sessions. Start one from a project in the rail."),
+            );
+        }
+
+        let queue_card = div()
+            .flex_1()
+            .min_w(tok::overview::QUEUE_MIN)
+            .h_full()
+            .flex()
+            .flex_col()
+            .gap(tok::space::SECTION)
+            .pt(tok::space::XXL)
+            .px(tok::space::XL)
+            .rounded(tok::radius::PANEL)
+            .bg(ui.base)
+            .border_1()
+            .border_color(ui.pane_border_idle)
+            .child(self.render_overview_header(ui, cx))
+            .child(
+                div()
+                    .id("overview-queue")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.overview_scroll)
+                    .pb(tok::space::SECTION)
+                    .child(list),
+            );
+
+        let detail = selected.and_then(|key| self.render_overview_detail(key, ui, cx));
+
+        div()
+            .size_full()
+            .p(tok::space::LG)
+            .track_focus(&self.overview_focus)
+            .on_key_down(cx.listener(Self::handle_overview_key_down))
+            .child(
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_row()
+                    .gap(tok::space::MD)
+                    .child(queue_card)
+                    .when_some(detail, |row, detail| row.child(detail)),
+            )
+            .into_any_element()
+    }
+
+    /// The screen's title and the filter: every project, one group, or one
+    /// project.
+    fn render_overview_header(
+        &self,
+        ui: crate::theme::UiColors,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (filter, open) = self
+            .overview
+            .as_ref()
+            .map_or((ChosenFilter::All, false), |state| {
+                (state.filter, state.filter_open)
+            });
+        let label = match self.resolve_filter(filter) {
+            OverviewFilter::All => "All projects".to_string(),
+            OverviewFilter::Group(id) => self
+                .project_group(id)
+                .map_or_else(|| "All projects".to_string(), |group| group.name.clone()),
+            OverviewFilter::Project(ws_idx) => self
+                .workspaces
+                .get(ws_idx)
+                .map_or_else(|| "All projects".to_string(), |ws| ws.title.clone()),
+        };
+        let button = div()
+            .id("overview-filter")
+            .flex()
+            .items_center()
+            .gap(tok::space::SM)
+            .h(tok::row::PROJECT)
+            .px(tok::space::LG)
+            .rounded(tok::radius::CONTROL)
+            .border_1()
+            .border_color(if open { ui.border_hover } else { ui.border })
+            .text_size(tok::text::CONTROL)
+            .font_weight(gpui::FontWeight::MEDIUM)
+            .text_color(ui.text_secondary)
+            .cursor_pointer()
+            .hover(|style| style.bg(ui.subtle))
+            .child(label)
+            .child(
+                gpui::svg()
+                    .size(tok::mono::LABEL)
+                    .path("icons/chevron-down.svg")
+                    .text_color(ui.text_secondary),
+            )
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                if let Some(state) = this.overview.as_mut() {
+                    state.filter_open = !state.filter_open;
+                }
+                cx.notify();
+            }));
+        let menu = open.then(|| self.render_overview_filter_menu(filter, ui, cx));
+        div()
+            .relative()
+            .flex()
+            .items_center()
+            .gap(tok::space::MD)
+            .px(tok::space::SM)
+            .child(
+                div()
+                    .flex_1()
+                    .text_size(tok::text::HEADING)
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(ui.text)
+                    .child("Overview"),
+            )
+            .child(button)
+            .children(menu)
+            .into_any_element()
+    }
+
+    fn render_overview_filter_menu(
+        &self,
+        current: ChosenFilter,
+        ui: crate::theme::UiColors,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let item = |id: SharedString,
+                    filter: ChosenFilter,
+                    lead: Option<AnyElement>,
+                    label: String,
+                    trail: Option<AnyElement>,
+                    cx: &mut Context<Self>| {
+            let chosen = filter == current;
+            div()
+                .id(id)
+                .flex()
+                .items_center()
+                .gap(tok::space::LG)
+                .h(tok::row::PROJECT)
+                .px(tok::space::MD)
+                .rounded(tok::radius::SMALL)
+                .when(chosen, |row| row.bg(ui.list_selection))
+                .text_size(tok::text::ROW)
+                .text_color(if chosen { ui.text } else { ui.text_secondary })
+                .cursor_pointer()
+                .hover(|style| style.bg(ui.subtle))
+                .children(lead)
+                .child(div().flex_1().min_w_0().truncate().child(label))
+                .children(trail)
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    if let Some(state) = this.overview.as_mut() {
+                        state.filter = filter;
+                        state.filter_open = false;
+                    }
+                    cx.notify();
+                }))
+                .into_any_element()
+        };
+        let eyebrow = |text: &str| {
+            div()
+                .px(tok::space::MD)
+                .pt(tok::space::LG)
+                .pb(tok::space::XS)
+                .child(crate::ui_primitives::section_eyebrow(text.to_string(), ui))
+                .into_any_element()
+        };
+        let mut menu = div()
+            .id("overview-filter-menu")
+            .absolute()
+            .top(tok::row::SEARCH + tok::space::XS)
+            .right_0()
+            .w(tok::overview::FILTER_MENU)
+            .max_h(tok::popover::ACTIVITY_LIST_MAX)
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .p(tok::space::SM)
+            .rounded(tok::radius::MENU)
+            .bg(ui.overlay)
+            .border_1()
+            .border_color(ui.border_dialog)
+            .shadow(crate::ui_primitives::menu_shadow(ui))
+            .occlude()
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                if let Some(state) = this.overview.as_mut() {
+                    state.filter_open = false;
+                }
+                cx.notify();
+            }))
+            .child(item(
+                "overview-filter-all".into(),
+                ChosenFilter::All,
+                None,
+                "All projects".to_string(),
+                None,
+                cx,
+            ));
+        if !self.project_groups.is_empty() {
+            menu = menu.child(eyebrow("GROUPS"));
+            for group in &self.project_groups {
+                let trail = group.private.then(|| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(tok::space::XS)
+                        .text_size(tok::text::CAPTION)
+                        .text_color(ui.muted)
+                        .child(
+                            gpui::svg()
+                                .size(tok::mono::LABEL)
+                                .path("icons/lock.svg")
+                                .text_color(ui.muted),
+                        )
+                        .child("names private")
+                        .into_any_element()
+                });
+                menu = menu.child(item(
+                    format!("overview-filter-group-{}", group.id).into(),
+                    ChosenFilter::Group(group.id),
+                    None,
+                    group.name.clone(),
+                    trail,
+                    cx,
+                ));
+            }
+        }
+        if !self.workspaces.is_empty() {
+            menu = menu.child(eyebrow("PROJECTS"));
+            let positions = self.rail_project_positions();
+            let mut order: Vec<usize> = (0..self.workspaces.len()).collect();
+            order.sort_by_key(|ws_idx| positions.get(ws_idx).copied().unwrap_or(usize::MAX));
+            for ws_idx in order {
+                let ws = &self.workspaces[ws_idx];
+                menu = menu.child(item(
+                    format!("overview-filter-project-{}", ws.id).into(),
+                    ChosenFilter::Project(ws.id),
+                    Some(mark_tag(project_mark(&ws.title), ui)),
+                    ws.title.clone(),
+                    None,
+                    cx,
+                ));
+            }
+        }
+        gpui::deferred(menu).with_priority(1).into_any_element()
+    }
+
+    fn overview_row(
+        &self,
+        row: &Row,
+        section: Section,
+        selected: Option<SessionKey>,
+        in_block: bool,
+        ui: crate::theme::UiColors,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let is_selected = selected == Some(row.key);
+        let key = row.key;
+        let mark = self
+            .workspaces
+            .get(row.ws_idx)
+            .map(|ws| project_mark(&ws.title))
+            .unwrap_or_default();
+        let (name, private) = match &row.name {
+            RowName::Shown(name) => (name.clone(), false),
+            RowName::Private { group } => (format!("a session in {group}"), true),
+        };
+        let tag = if row.coordinator && section == Section::NeedsYou {
+            Some("coordinator".to_string())
+        } else {
+            row.opened_by.as_ref().map(|by| format!("opened by {by}"))
+        };
+        let text_tone = match (section, row.state) {
+            (Section::NeedsYou, FactState::Waiting)
+                if row.text.as_deref() != Some("waiting for input") =>
+            {
+                ui.text
+            }
+            (Section::NeedsYou, _) => ui.text_secondary,
+            _ => ui.text_body,
+        };
+        let time = model::time_label(section, row.state, row.secs);
+        let time_tone = match row.state {
+            FactState::Failed => ui.agent_error,
+            _ if section == Section::NeedsYou => ui.text_tertiary,
+            _ => ui.muted,
+        };
+        let resting = if is_selected {
+            if in_block { ui.base } else { ui.list_selection }
+        } else {
+            ui.subtle.opacity(0.0)
+        };
+        div()
+            .id(key_id("overview-row", key))
+            .flex()
+            .items_center()
+            .gap(tok::space::LG)
+            .h(tok::overview::ROW)
+            .px(tok::space::LG)
+            .rounded(tok::radius::PANEL_INNER)
+            .bg(resting)
+            .when(is_selected && in_block, |row| {
+                row.border_1().border_color(ui.border)
+            })
+            .child(state_dot(
+                key_id("overview-dot", key),
+                row.state,
+                row.unread,
+                ui,
+            ))
+            .child(if private {
+                lock_tag(ui)
+            } else {
+                mark_tag(mark, ui)
+            })
+            .child(
+                div()
+                    .flex_none()
+                    .w(tok::overview::NAME)
+                    .truncate()
+                    .text_size(tok::text::BODY)
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(ui.text)
+                    .child(name),
+            )
+            .when_some(tag, |el, tag| el.child(small_tag(tag, ui)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(tok::text::BODY)
+                    .text_color(text_tone)
+                    .children(row.text.clone()),
+            )
+            .when_some(time, |el, time| {
+                el.child(
+                    div()
+                        .flex_none()
+                        .font_family(tok::font::MONO)
+                        .text_size(tok::mono::ROW)
+                        .text_color(time_tone)
+                        .child(time),
+                )
+            })
+            .cursor_pointer()
+            .animated_hover(move |style, delta| {
+                style.bg(lerp_color(resting, ui.subtle, delta));
+            })
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                if event.click_count() > 1 {
+                    this.overview_open_in_pane(key, window, cx);
+                } else {
+                    this.overview_select(key, cx);
+                }
+            }))
+            .into_any_element()
+    }
+
+    fn overview_entry(
+        &self,
+        entry: &Entry,
+        section: Section,
+        selected: Option<SessionKey>,
+        open_groups: &HashSet<u64>,
+        ui: crate::theme::UiColors,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        match entry {
+            Entry::Row(row) => self.overview_quiet_row(row, section, selected, None, ui, cx),
+            Entry::Group(group) => {
+                self.overview_group(group, section, selected, open_groups, ui, cx)
+            }
+        }
+    }
+
+    fn overview_group(
+        &self,
+        group: &CoordinatorGroup,
+        section: Section,
+        selected: Option<SessionKey>,
+        open_groups: &HashSet<u64>,
+        ui: crate::theme::UiColors,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let lead_id = match group.lead.key {
+            SessionKey::Surface(id) => id,
+            SessionKey::Pane(id) => id,
+        };
+        let open = open_groups.contains(&lead_id);
+        let mut column = div().flex().flex_col().child(self.overview_quiet_row(
+            &group.lead,
+            section,
+            selected,
+            Some((group, open, lead_id)),
+            ui,
+            cx,
+        ));
+        if open {
+            for (bracket, member) in &group.members {
+                column = column.child(self.overview_member_row(member, *bracket, selected, ui, cx));
+            }
+        }
+        column.into_any_element()
+    }
+
+    fn overview_quiet_row(
+        &self,
+        row: &Row,
+        section: Section,
+        selected: Option<SessionKey>,
+        group: Option<(&CoordinatorGroup, bool, u64)>,
+        ui: crate::theme::UiColors,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let is_selected = selected == Some(row.key);
+        let key = row.key;
+        let mark = self
+            .workspaces
+            .get(row.ws_idx)
+            .map(|ws| project_mark(&ws.title))
+            .unwrap_or_default();
+        let (name, private) = match &row.name {
+            RowName::Shown(name) => (name.clone(), false),
+            RowName::Private { group } => (format!("a session in {group}"), true),
+        };
+        let summary = group.map(|(group, _, _)| group.summary.label());
+        let lead_waits = group.is_some() && row.state == FactState::Waiting;
+        let time = model::time_label(section, row.state, row.secs);
+        let resting = if is_selected {
+            ui.list_selection
+        } else {
+            ui.subtle.opacity(0.0)
+        };
+        let chevron = group.map(|(_, open, lead_id)| {
+            div()
+                .id(SharedString::from(format!("overview-group-{lead_id}")))
+                .flex_none()
+                .cursor_pointer()
+                .child(
+                    gpui::svg()
+                        .size(tok::mono::LABEL)
+                        .path(if open {
+                            "icons/chevron-down.svg"
+                        } else {
+                            "icons/chevron-right.svg"
+                        })
+                        .text_color(ui.muted),
+                )
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    if let Some(state) = this.overview.as_mut()
+                        && !state.open_groups.remove(&lead_id)
+                    {
+                        state.open_groups.insert(lead_id);
+                    }
+                    cx.stop_propagation();
+                    cx.notify();
+                }))
+        });
+        div()
+            .id(key_id("overview-quiet", key))
+            .flex()
+            .items_center()
+            .gap(tok::space::LG)
+            .h(tok::overview::QUIET_ROW)
+            .px(tok::space::LG)
+            .rounded(tok::radius::PANEL_INNER)
+            .bg(resting)
+            .child(state_dot(
+                key_id("overview-dot", key),
+                row.state,
+                row.unread,
+                ui,
+            ))
+            .child(if private {
+                lock_tag(ui)
+            } else {
+                mark_tag(mark, ui)
+            })
+            .child(
+                div()
+                    .flex_none()
+                    .w(tok::overview::NAME)
+                    .truncate()
+                    .text_size(tok::text::BODY)
+                    .text_color(ui.text_tertiary)
+                    .child(name),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(tok::space::SM)
+                    .font_family(tok::font::MONO)
+                    .text_size(tok::mono::INLINE)
+                    .text_color(ui.muted)
+                    .child(div().min_w_0().truncate().children(summary))
+                    .children(chevron),
+            )
+            .when(lead_waits, |el| {
+                el.child(
+                    div()
+                        .flex_none()
+                        .font_family(tok::font::MONO)
+                        .text_size(tok::mono::PATH)
+                        .text_color(ui.attention)
+                        .child("coordinator waiting"),
+                )
+            })
+            .when_some(time.filter(|_| !lead_waits), |el, time| {
+                el.child(
+                    div()
+                        .flex_none()
+                        .font_family(tok::font::MONO)
+                        .text_size(tok::mono::ROW)
+                        .text_color(ui.muted)
+                        .child(time),
+                )
+            })
+            .cursor_pointer()
+            .animated_hover(move |style, delta| {
+                style.bg(lerp_color(resting, ui.subtle, delta));
+            })
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                if event.click_count() > 1 {
+                    this.overview_open_in_pane(key, window, cx);
+                } else {
+                    this.overview_select(key, cx);
+                }
+            }))
+            .into_any_element()
+    }
+
+    fn overview_member_row(
+        &self,
+        row: &Row,
+        bracket: Bracket,
+        selected: Option<SessionKey>,
+        ui: crate::theme::UiColors,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let is_selected = selected == Some(row.key);
+        let key = row.key;
+        let name = match &row.name {
+            RowName::Shown(name) => name.clone(),
+            RowName::Private { group } => format!("a session in {group}"),
+        };
+        let glyph = match bracket {
+            Bracket::Top => "\u{250c}",
+            Bracket::Mid => "\u{251c}",
+            Bracket::Last => "\u{2514}",
+        };
+        let (word, tone) = match row.state {
+            FactState::Waiting => ("in Needs you".to_string(), ui.attention),
+            FactState::Failed => ("in Needs you".to_string(), ui.agent_error),
+            state => (
+                model::time_label(Section::Working, state, row.secs)
+                    .unwrap_or_else(|| state_word(state).to_string()),
+                ui.muted,
+            ),
+        };
+        let resting = if is_selected {
+            ui.list_selection
+        } else {
+            ui.subtle.opacity(0.0)
+        };
+        div()
+            .id(key_id("overview-member", key))
+            .flex()
+            .items_center()
+            .gap(tok::space::LG)
+            .h(tok::overview::MEMBER_ROW)
+            .px(tok::space::LG)
+            .rounded(tok::radius::PANEL_INNER)
+            .bg(resting)
+            .child(state_dot(
+                key_id("overview-dot", key),
+                row.state,
+                row.unread,
+                ui,
+            ))
+            .child(
+                div()
+                    .flex_none()
+                    .w(tok::overview::MARK_W)
+                    .flex()
+                    .justify_center()
+                    .font_family(tok::font::MONO)
+                    .text_size(tok::mono::BODY)
+                    .text_color(ui.text_tertiary)
+                    .child(glyph),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .w(tok::overview::NAME)
+                    .truncate()
+                    .text_size(tok::text::ROW)
+                    .text_color(ui.text_tertiary)
+                    .child(name),
+            )
+            .child(div().flex_1())
+            .child(
+                div()
+                    .flex_none()
+                    .font_family(tok::font::MONO)
+                    .text_size(tok::mono::ROW)
+                    .text_color(tone)
+                    .child(word),
+            )
+            .cursor_pointer()
+            .animated_hover(move |style, delta| {
+                style.bg(lerp_color(resting, ui.subtle, delta));
+            })
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                if event.click_count() > 1 {
+                    this.overview_open_in_pane(key, window, cx);
+                } else {
+                    this.overview_select(key, cx);
+                }
+            }))
+            .into_any_element()
+    }
+
+    /// The selected session: who it is, its screen as text, what was asked
+    /// and on which branch.
+    fn render_overview_detail(
+        &mut self,
+        key: SessionKey,
+        ui: crate::theme::UiColors,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let (facts, _) = self.overview_facts(cx);
+        let fact = facts.into_iter().find(|fact| fact.key == key)?;
+        let ws = self.workspaces.get(fact.ws_idx)?;
+        let project = ws.title.clone();
+        let branch = ws.git_branch.clone();
+        let is_repo = ws.is_git_repo;
+        let ws_idx = fact.ws_idx;
+        let private = ws
+            .group
+            .and_then(|id| self.project_group(id))
+            .is_some_and(|group| group.private);
+        let thread = match key {
+            SessionKey::Surface(id) => self.thread_by_id(id),
+            SessionKey::Pane(_) => None,
+        };
+        let agent = thread
+            .and_then(|t| t.terminal_agent)
+            .map(|agent| agent.display_name().to_string());
+        let asked = thread
+            .and_then(crate::claude_sessions::transcript_path)
+            .and_then(|path| crate::prompt_index::cached(&path))
+            .and_then(|prompts| prompts.last().map(str::to_string));
+        let stop_thread = match key {
+            SessionKey::Surface(id) => self.overview_interrupt_key(id).map(|_| id),
+            SessionKey::Pane(_) => None,
+        };
+        let state = fact.state;
+        let unread = fact.unread_secs.is_some();
+        let name = fact.name.clone();
+        let lines = self.overview_snapshot(key, cx);
+
+        let mut sub = vec![project.clone()];
+        sub.extend(agent);
+        let sub = sub.join(" \u{b7} ");
+
+        let button = |id: &'static str, label: &'static str| {
+            div()
+                .id(id)
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(tok::space::SM)
+                .h(tok::row::SEARCH)
+                .px(tok::space::LG)
+                .rounded(tok::radius::CONTROL)
+                .border_1()
+                .border_color(ui.border)
+                .text_size(tok::text::CONTROL)
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .text_color(ui.text)
+                .whitespace_nowrap()
+                .cursor_pointer()
+                .hover(|style| style.bg(ui.subtle))
+                .child(label)
+        };
+
+        let header =
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(tok::space::LG)
+                .py(tok::space::MD)
+                .pl(tok::space::XL)
+                .pr(tok::space::LG)
+                .bg(ui.slot_header)
+                .border_b_1()
+                .border_color(ui.divider)
+                .child(mark_tag(project_mark(&project), ui))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(tok::text::TITLE)
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .text_color(ui.text)
+                                .child(name),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(tok::space::SM)
+                                .text_size(tok::text::CAPTION)
+                                .text_color(ui.muted)
+                                .whitespace_nowrap()
+                                .child(sub)
+                                .child(state_dot(
+                                    key_id("overview-detail-dot", key),
+                                    state,
+                                    unread,
+                                    ui,
+                                ))
+                                .child(state_word(state)),
+                        ),
+                )
+                .child(
+                    button("overview-open-in-pane", "Open in pane").on_click(cx.listener(
+                        move |this, _: &ClickEvent, window, cx| {
+                            this.overview_open_in_pane(key, window, cx);
+                        },
+                    )),
+                )
+                .when(is_repo, |header| {
+                    header.child(button("overview-review-diff", "Review diff").on_click(
+                        cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            this.close_overview(window, cx);
+                            this.open_container_diff_surface(ws_idx, cx);
+                        }),
+                    ))
+                })
+                .when_some(stop_thread, |header, thread_id| {
+                    header.child(
+                        button("overview-stop", "Stop")
+                            .tooltip(crate::ui_primitives::text_tooltip("Stop this turn"))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.overview_interrupt(thread_id, cx);
+                            })),
+                    )
+                });
+
+        let screen = div()
+            .id("overview-screen")
+            .flex_1()
+            .min_h_0()
+            .overflow_hidden()
+            .flex()
+            .flex_col()
+            .justify_end()
+            .py(tok::space::LG)
+            .px(tok::space::XXL)
+            .font_family(tok::font::MONO)
+            .text_size(tok::mono::BODY)
+            .text_color(ui.text_body)
+            .children(lines.into_iter().map(|line| {
+                div()
+                    .flex_none()
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .min_h(tok::row::CAPTION.min(px(16.)))
+                    .child(line)
+            }));
+
+        let fact_row = |label: &'static str, value: String, mono: bool| {
+            div()
+                .w_full()
+                .flex()
+                .items_baseline()
+                .gap(tok::space::LG)
+                .min_w_0()
+                .child(
+                    div()
+                        .flex_none()
+                        .w(tok::overview::FACT_LABEL)
+                        .font_family(tok::font::MONO)
+                        .text_size(tok::mono::LABEL)
+                        .text_color(ui.text_tertiary)
+                        .child(label),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .when(mono, |el| {
+                            el.font_family(tok::font::MONO)
+                                .text_size(tok::mono::INLINE)
+                                .text_color(ui.text_secondary)
+                        })
+                        .when(!mono, |el| {
+                            el.text_size(tok::text::ROW).text_color(ui.text_body)
+                        })
+                        .child(value),
+                )
+        };
+        let asked = asked.filter(|_| !private);
+        let branch = (!branch.is_empty()).then_some(branch);
+        let footer = (asked.is_some() || branch.is_some()).then(|| {
+            div()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .gap(tok::space::MD)
+                .pt(tok::space::LG)
+                .pb(tok::space::XL)
+                .px(tok::space::XXL)
+                .bg(ui.surface)
+                .border_t_1()
+                .border_color(ui.divider)
+                .when_some(asked, |el, asked| {
+                    el.child(fact_row("YOU ASKED", asked, false))
+                })
+                .when_some(branch, |el, branch| {
+                    el.child(fact_row("BRANCH", branch, true))
+                })
+        });
+
+        Some(
+            div()
+                .w(tok::overview::DETAIL)
+                .flex_shrink_1()
+                .min_w_0()
+                .h_full()
+                .flex()
+                .flex_col()
+                .rounded(tok::radius::PANEL)
+                .overflow_hidden()
+                .bg(ui.base)
+                .border_1()
+                .border_color(ui.border)
+                .child(header)
+                .child(screen)
+                .children(footer)
+                .into_any_element(),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_mark_is_two_letters_from_the_name() {
+        assert_eq!(project_mark("topgun"), "to");
+        assert_eq!(project_mark("immerss-ai"), "ia");
+        assert_eq!(project_mark("Spec Flow"), "sf");
+        assert_eq!(project_mark("x"), "x");
+    }
+
+    #[test]
+    fn a_snapshot_ends_at_the_last_line_with_something_on_it() {
+        let lines = last_lines("one\ntwo  \n\nthree\n\n\n", 3);
+        let lines: Vec<&str> = lines.iter().map(|line| line.as_ref()).collect();
+        assert_eq!(lines, ["two", "", "three"]);
+        assert!(last_lines("\n\n", 5).is_empty());
+    }
+}

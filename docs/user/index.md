@@ -41,12 +41,12 @@ without one the rail looks as it always has, and there is nothing to turn on.
 - **Fold a group** by clicking its label. A folded group shows what its
   sessions are doing - `1 failed`, `2 waiting`, `1 running`, `3 finished` - or
   how many projects it holds when nothing is happening. Folding only hides
-  rows; notifications and Activity are unchanged.
+  rows; notifications and the Overview are unchanged.
 - **Keep names private**, in the label's menu, keeps the names of the group's
-  projects and sessions out of Activity and desktop notifications. Both then
-  name only the group, for example *A session failed in Personal*. The names
-  still show in the rail when the group is open, and in `⌘K` when you search
-  for them.
+  projects and sessions out of the Overview and desktop notifications. Both
+  then name only the group, for example *A session failed in Personal*. The
+  names still show in the rail when the group is open, on the session you
+  select in the Overview, and in `⌘K` when you search for them.
 - **Ungroup**, in the label's menu, moves the group's projects back to the
   projects without a group, in their order. A group disappears when its last
   project leaves it.
@@ -54,7 +54,7 @@ without one the rail looks as it always has, and there is nothing to turn on.
 A clicked label takes the keyboard: `←` folds it, `→` opens it and `⏎` renames
 it. In `⌘K` a session's group is shown beside its project, and searching for a
 group's name lists its sessions. Going to a session in a folded group - from
-`⌘K`, Activity or `⌥⇥` - opens the group.
+`⌘K`, the Overview or `⌥⇥` - opens the group.
 
 When Splitlane is started from a terminal, the current directory opens as a
 project. Started from the desktop with nothing to restore, it shows a welcome
@@ -85,15 +85,35 @@ got to when its title only says where it started.
 A run that finished while you were not looking stays marked until its pane is
 on screen. `⌥⇥` (`Ctrl+Shift+J`) jumps to the next session waiting for you.
 
-The **Activity** chip in the title bar is there whenever an agent session is
-open. It sums up what your agents are doing - `1 failed · 2 waiting ·
-3 running`, each part with its own dot - and only failed and waiting sessions
-make it stand out. In a narrow window the words become numbers, and then the
-running count goes; failed and waiting always stay. A click opens the list:
-failed runs, sessions waiting for you, runs that finished while you were away,
-and last, under a quieter heading, the sessions that are running, with their
-project and how long the current turn has run. Choosing a row takes you to
-that session and closes the list.
+The chip in the title bar is there whenever an agent session is open. It sums
+up what your agents are doing - `1 failed · 2 waiting · 3 running`, each part
+with its own dot - and only failed and waiting sessions make it stand out. In
+a narrow window the words become numbers, and then the running count goes;
+failed and waiting always stay. A click opens the Overview.
+
+The **Overview** (`⌘⇧K`, `Ctrl+Shift+K` on Linux and Windows, or the
+`Overview` row at the top of the rail) is one queue of every session in every
+project. It takes the whole window beside the rail:
+
+- **Needs you** - sessions waiting for an answer and runs that failed, the
+  oldest first, with the question when the agent says it.
+- **Finished** - runs that ended and that nobody has looked at, the newest
+  first.
+- **Working** - sessions at work, in the rail's order. A session that opened
+  others carries them on one row - `5 sessions · 3 working · 1 waiting` - and
+  its arrow shows them; one of them waiting for you is also in Needs you,
+  marked `opened by` its opener.
+- **Idle** - folded behind a count. A session idle for more than a day leaves
+  the Overview; it is still in its project.
+
+`↑` and `↓` select a session; the selected one stays where it is until you
+select another, even when its state changes. Selecting a finished session
+marks it read. The right side shows the selected session's screen, what you
+last asked it and its branch, with **Open in pane** (also `⏎` or a double
+click), **Review diff**, and **Stop** while a Claude Code turn runs. The menu
+above the queue shows one group or one project. While the Overview is open
+the rail lists only the projects with something going on; a click on one
+leaves the Overview for its panes, and so does `Esc` or `⌘⇧K`.
 
 **Active only**, in the rail's `PROJECTS` row, hides the sessions nothing is happening in. It keeps the sessions
 that are running, waiting, failed, finished and unread, or idle with a shell
@@ -120,8 +140,7 @@ own project when no pane is open). `Space` marks rows and
 `⌘⌫` (`Ctrl+Backspace`) closes the marked ones, or the one under the cursor,
 after one question: a command is stopped and its pane keeps the output, an
 agent session is closed as the rail's Delete closes it, and a session with no
-pane is ended. When commands are running, the last line of the Activity list
-says how many and opens the sheet.
+pane is ended.
 
 You answer an agent in its own terminal. Any other CLI runs in an ordinary shell
 pane.

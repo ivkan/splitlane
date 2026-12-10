@@ -1,0 +1,311 @@
+//! The rail beside the Overview.
+//!
+//! The `Overview` row stands first in the rail whatever is selected, with the
+//! chord that opens it. While the Overview is open the rail thins to the
+//! projects with something going on - a session at work, waiting, failed or
+//! with a result nobody has read - each with one dot for the most pressing of
+//! them. The quiet ones fold behind a count; a click on any project leaves
+//! the Overview for its panes.
+
+use gpui::{
+    AnyElement, ClickEvent, Context, InteractiveElement, IntoElement, ParentElement, SharedString,
+    Styled, div, prelude::*,
+};
+
+use crate::SplitlaneApp;
+use crate::app::overview::model::{FactState, SessionFact};
+use crate::ui_primitives::{AnimatedHoverExt, lerp_color};
+use crate::ui_tokens as tok;
+
+/// The most pressing thing in one project, for its dot in the thin rail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum ProjectPulse {
+    Working,
+    Unread,
+    Waiting,
+    Failed,
+}
+
+/// Each project's pulse, by index; `None` for a quiet one. Pure - unit-tested.
+pub(crate) fn project_pulses(facts: &[SessionFact], projects: usize) -> Vec<Option<ProjectPulse>> {
+    let mut pulses = vec![None; projects];
+    for fact in facts {
+        let pulse = match fact.state {
+            FactState::Failed => Some(ProjectPulse::Failed),
+            FactState::Waiting => Some(ProjectPulse::Waiting),
+            FactState::Starting | FactState::Running => Some(ProjectPulse::Working),
+            FactState::Idle if fact.unread_secs.is_some() => Some(ProjectPulse::Unread),
+            FactState::Idle => None,
+        };
+        if let Some(slot) = pulses.get_mut(fact.ws_idx) {
+            *slot = (*slot).max(pulse);
+        }
+    }
+    pulses
+}
+
+impl SplitlaneApp {
+    /// The rail's first row.
+    pub(crate) fn render_overview_rail_entry(
+        &self,
+        ui: crate::theme::UiColors,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let selected = self.overview_open();
+        let resting = if selected {
+            crate::app::constants::sidebar_tab_active_background()
+        } else {
+            ui.subtle.opacity(0.0)
+        };
+        let chord = self
+            .shortcut_for_action("open_attention_queue")
+            .map(|key| SharedString::from(key.to_string()));
+        div()
+            .px(tok::space::MD)
+            .pt(tok::space::SM)
+            .child(
+                div()
+                    .id("rail-overview")
+                    .flex()
+                    .items_center()
+                    .gap(tok::space::LG)
+                    .h(tok::row::PROJECT)
+                    .px(tok::space::LG)
+                    .rounded(tok::radius::SMALL)
+                    .bg(resting)
+                    .text_size(tok::text::ROW)
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(if selected { ui.text } else { ui.text_secondary })
+                    .child(
+                        gpui::svg()
+                            .flex_none()
+                            .size(tok::mono::INLINE)
+                            .path("icons/overview.svg")
+                            .text_color(if selected { ui.text } else { ui.text_tertiary }),
+                    )
+                    .child(div().flex_1().min_w_0().truncate().child("Overview"))
+                    .children(chord.map(|chord| {
+                        div()
+                            .flex_none()
+                            .font_family(tok::font::MONO)
+                            .text_size(tok::mono::LABEL)
+                            .text_color(ui.dim)
+                            .child(chord)
+                    }))
+                    .cursor_pointer()
+                    .animated_hover(move |style, delta| {
+                        style.bg(lerp_color(resting, ui.subtle, delta));
+                    })
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        if !this.overview_open() {
+                            this.open_overview(window, cx);
+                        }
+                    })),
+            )
+            .into_any_element()
+    }
+
+    /// The thin rail: the projects with something going on, and a fold for
+    /// the rest.
+    pub(crate) fn render_overview_rail_list(
+        &self,
+        ui: crate::theme::UiColors,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (facts, _) = self.overview_facts(cx);
+        let pulses = project_pulses(&facts, self.workspaces.len());
+        let all = self
+            .overview
+            .as_ref()
+            .is_some_and(|state| state.all_projects);
+        let mut order: Vec<usize> = Self::compute_display_order(&self.workspaces);
+        let positions = self.rail_project_positions();
+        order.sort_by_key(|ws_idx| positions.get(ws_idx).copied().unwrap_or(usize::MAX));
+        let quiet = order
+            .iter()
+            .filter(|&&ws_idx| pulses[ws_idx].is_none())
+            .count();
+
+        let mut list = div()
+            .flex_none()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(tok::space::XS);
+        let eyebrow = if all {
+            Some("PROJECTS")
+        } else {
+            (order.len() > quiet).then_some("ACTIVE")
+        };
+        if let Some(eyebrow) = eyebrow {
+            list = list.child(
+                div()
+                    .px(tok::space::LG)
+                    .pt(tok::space::SECTION)
+                    .pb(tok::space::SM)
+                    .child(crate::ui_primitives::section_eyebrow(
+                        eyebrow.to_string(),
+                        ui,
+                    )),
+            );
+        }
+        for &ws_idx in &order {
+            let pulse = pulses[ws_idx];
+            if pulse.is_none() && !all {
+                continue;
+            }
+            list = list.child(self.overview_rail_project(ws_idx, pulse, ui, cx));
+        }
+        if quiet > 0 {
+            let label = if all {
+                "Hide quiet projects".to_string()
+            } else {
+                format!(
+                    "{quiet} quiet {} \u{b7} Show all",
+                    if quiet == 1 { "project" } else { "projects" }
+                )
+            };
+            list = list.child(
+                div()
+                    .id("rail-overview-quiet")
+                    .flex()
+                    .items_center()
+                    .h(tok::row::PROJECT)
+                    .px(tok::space::LG)
+                    .rounded(tok::radius::SMALL)
+                    .text_size(tok::text::CONTROL)
+                    .text_color(ui.text_tertiary)
+                    .cursor_pointer()
+                    .hover(|style| style.bg(ui.subtle))
+                    .child(label)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        if let Some(state) = this.overview.as_mut() {
+                            state.all_projects = !state.all_projects;
+                        }
+                        cx.notify();
+                    })),
+            );
+        }
+        div()
+            .id("rail-overview-list")
+            .flex_1()
+            .min_w_0()
+            .overflow_x_hidden()
+            .overflow_y_scroll()
+            .px(tok::space::MD)
+            .pb(tok::space::MD)
+            .child(list)
+            .into_any_element()
+    }
+
+    fn overview_rail_project(
+        &self,
+        ws_idx: usize,
+        pulse: Option<ProjectPulse>,
+        ui: crate::theme::UiColors,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        use crate::app::announce::DotFill;
+        let Some(ws) = self.workspaces.get(ws_idx) else {
+            return div().into_any_element();
+        };
+        let title = ws.title.clone();
+        let fill = match pulse {
+            Some(ProjectPulse::Failed) => DotFill::Solid(ui.agent_error),
+            Some(ProjectPulse::Waiting) => DotFill::Solid(ui.attention),
+            Some(ProjectPulse::Unread) => DotFill::Ring(ui.accent),
+            Some(ProjectPulse::Working) => DotFill::Solid(ui.accent),
+            None => DotFill::Solid(ui.faint.opacity(0.5)),
+        };
+        let project_id = ws.id;
+        div()
+            .id(SharedString::from(format!(
+                "rail-overview-project-{project_id}"
+            )))
+            .flex()
+            .items_center()
+            .gap(tok::space::LG)
+            .h(tok::row::PROJECT)
+            .px(tok::space::LG)
+            .rounded(tok::radius::SMALL)
+            .text_size(tok::text::ROW)
+            .text_color(if pulse.is_some() {
+                ui.text_secondary
+            } else {
+                ui.text_tertiary
+            })
+            .child(
+                div()
+                    .flex_none()
+                    .w(tok::overview::MARK_W)
+                    .h(tok::overview::MARK_H)
+                    .rounded(tok::radius::BADGE)
+                    .bg(ui.tag_fill)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .font_family(tok::font::MONO)
+                    .text_size(tok::mono::HINT)
+                    .text_color(ui.text_secondary)
+                    .child(crate::app::overview::view::project_mark(&title)),
+            )
+            .child(div().flex_1().min_w_0().truncate().child(title))
+            .child(crate::app::announce::announceable_dot(
+                SharedString::from(format!("rail-overview-dot-{project_id}")),
+                tok::overview::PROJECT_DOT,
+                fill,
+                ui.attention,
+                None,
+            ))
+            .cursor_pointer()
+            .hover(|style| style.bg(ui.subtle))
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.select_workspace(ws_idx, window, cx);
+            }))
+            .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::overview::model::{SessionKey, SessionKind};
+
+    fn fact(ws_idx: usize, state: FactState, unread: bool) -> SessionFact {
+        SessionFact {
+            key: SessionKey::Surface(ws_idx as u64 * 10 + state as u64),
+            ws_idx,
+            rail_rank: 0,
+            name: String::new(),
+            kind: SessionKind::Agent,
+            state,
+            state_secs: None,
+            unread_secs: unread.then_some(60),
+            opened_by: None,
+            text: None,
+        }
+    }
+
+    #[test]
+    fn a_project_takes_its_most_pressing_session() {
+        let facts = [
+            fact(0, FactState::Running, false),
+            fact(0, FactState::Waiting, false),
+            fact(1, FactState::Idle, true),
+            fact(1, FactState::Running, false),
+            fact(2, FactState::Idle, false),
+            fact(3, FactState::Failed, false),
+            fact(3, FactState::Waiting, false),
+        ];
+        assert_eq!(
+            project_pulses(&facts, 5),
+            vec![
+                Some(ProjectPulse::Waiting),
+                Some(ProjectPulse::Unread),
+                None,
+                Some(ProjectPulse::Failed),
+                None,
+            ]
+        );
+    }
+}
