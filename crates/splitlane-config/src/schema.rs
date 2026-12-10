@@ -2004,6 +2004,14 @@ pub struct AgentSurface {
     /// runs in the project folder, and this is where the transcript still is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transcript_cwd: Option<String>,
+    /// When the session last went idle, in Unix seconds, if it was idle when
+    /// the file was written. A restart would otherwise date every idle
+    /// session from the moment the window came back, and a session left a
+    /// week ago would look as fresh as one that finished a minute before the
+    /// quit. Absent when the session was not idle, or for a file written
+    /// before the field existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle_since: Option<i64>,
 }
 
 /// Which session opened another.
@@ -2281,6 +2289,7 @@ pub mod legacy_v1 {
                 opened_from_phone: None,
                 host_session: None,
                 transcript_cwd: None,
+                idle_since: None,
             }),
         }
     }
