@@ -33,6 +33,7 @@ pub mod launcher;
 pub mod notifications;
 pub mod opener_tell;
 pub mod orchestration;
+pub mod overview;
 pub mod pane_drop_strip;
 pub mod pane_header;
 pub mod phone_open;
