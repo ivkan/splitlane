@@ -1376,6 +1376,40 @@ A surface that loses its rail - the agent exited and left a shell - sends
 `null`, which withdraws the state. Without it the host would go on saying the
 agent was working for as long as the shell lived.
 
+## How long a session has been in its status
+
+**The time is taken by observing the status, not by its writers.**
+`Thread::status` has some twenty writers: the detector pass, hook frames, the
+launch path, exit handling. None of them dates what it writes, and a date set
+in each of them would be a rule kept in twenty places and missed in the next
+one. So `Thread::status_mark` holds the status as last seen and when it was
+entered. `observe_status_changes` compares it with `status` and restamps on a
+change. It runs after every detector pass and once a frame, across every
+project, not only the open one. The pass is there because a window nobody looks
+at may not draw for a while, and a wait has to be dated from when it began, not
+from when somebody looked. A change is dated at most one pass late, which is
+finer than anything shown with it.
+
+A whole run can begin and end between two looks: a short turn in a window that
+is not drawing. The status alone would then look as if it never moved, and the
+session would keep the idle date from before the run. So the mark also keeps
+the run count (`RailRecord::runs_ended`), and a run that ended unseen still
+starts a new idle period.
+
+Until a change has been observed, `status_since_secs` returns nothing rather
+than the old date. The old date belongs to the old status, and a reader should
+take "nothing" as "just now".
+
+**Only the idle date survives a restart** (`idle_since` in the session file).
+Without it, every idle session would be dated from the moment the window came
+back, and a session left a week ago would look as fresh as one that finished a
+minute before the quit. A session that was running or waiting at the quit
+comes back idle from the restore, not idle since its run began. The waits and
+runs it had were in a process that is gone.
+A date from the future or from before 1970 is replaced with the time of the
+restore. Such a date comes from a hand-edited file or a clock that was wrong,
+and "now" is the safe side: a session is never taken off a list early.
+
 ## `Thread::finished_unseen`, the Activity chip, and the popover
 
 **`Thread::finished_unseen` is the read/unread axis, and it is not a sixth

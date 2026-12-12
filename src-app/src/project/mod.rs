@@ -280,6 +280,42 @@ impl FinishedMark {
     }
 }
 
+/// A thread's status as it was last observed, and since when.
+///
+/// [`Thread::status`] has some twenty writers - the detector pass, hook
+/// frames, the launch path, exit handling - and none of them dates what it
+/// writes. Stamping at each writer would put the rule in twenty places and miss
+/// the twenty-first. So the time is taken by **observing** instead: once a
+/// frame and after every detector pass, [`Thread::observe_status`] compares
+/// the status with the last one it saw and restamps on a change. A change is
+/// dated at most one pass late, which is finer than anything shown with it
+/// ("waiting 6 min", "idle for a day").
+///
+/// A whole run can begin and end between two looks - a short turn in a window
+/// nobody draws - and the status alone would then read as never having moved.
+/// The mark also keeps the run count (`RailRecord::runs_ended`), so a run
+/// that ended unseen still starts a new idle period.
+///
+/// Unix seconds rather than an `Instant`, because the idle time has to survive
+/// a restart (see `AgentSurface::idle_since`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StatusMark {
+    pub status: ThreadStatus,
+    pub runs_ended: u64,
+    pub since_secs: i64,
+}
+
+impl StatusMark {
+    /// A thread first seen now, in `status`.
+    pub fn now(status: ThreadStatus) -> Self {
+        Self {
+            status,
+            runs_ended: 0,
+            since_secs: now_unix_secs(),
+        }
+    }
+}
+
 /// Which source sent the notification about a surface's current wait. See
 /// [`Thread::wait_announced`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -313,6 +349,10 @@ pub struct Thread {
     pub agent: AgentKind,
     pub kind: ThreadKind,
     pub status: ThreadStatus,
+    /// The status as last observed and when it was entered. Read it through
+    /// [`Self::status_since_secs`]; see [`StatusMark`] for why it trails
+    /// `status` instead of being written with it.
+    pub status_mark: StatusMark,
     pub cwd: String,
     pub created_at: u64,
     pub model: Option<String>,
@@ -605,6 +645,7 @@ impl Thread {
             agent,
             kind: ThreadKind::Agent,
             status: ThreadStatus::Idle,
+            status_mark: StatusMark::now(ThreadStatus::Idle),
             cwd: cwd.into(),
             created_at: now_unix_millis(),
             model: None,
@@ -727,6 +768,7 @@ impl Thread {
             agent: AgentKind::ClaudeCode,
             kind: ThreadKind::Terminal,
             status: ThreadStatus::Idle,
+            status_mark: StatusMark::now(ThreadStatus::Idle),
             cwd: cwd.into(),
             created_at: now_unix_millis(),
             model: None,
@@ -825,6 +867,7 @@ pub fn thread_to_surface(t: &Thread, slot: Option<usize>) -> ProjectSurface {
             opened_from_phone: t.opened_from_phone.clone(),
             host_session: t.host_session.clone(),
             transcript_cwd: t.transcript_cwd.clone(),
+            idle_since: t.idle_since_secs(),
         }),
     }
 }
@@ -931,6 +974,22 @@ pub fn thread_from_surface(s: &ProjectSurface) -> Option<Thread> {
         agent,
         kind,
         status: ThreadStatus::default(),
+        // A restored surface starts idle, and has been since the file says;
+        // without a date, since now - the late side, so a session is never
+        // taken off a list earlier than it should be.
+        // A date from the future or before 1970 is not evidence of anything
+        // (a hand-edited file, a clock that was wrong when it was written).
+        status_mark: StatusMark {
+            status: ThreadStatus::Idle,
+            runs_ended: 0,
+            since_secs: {
+                let now = now_unix_secs();
+                payload
+                    .idle_since
+                    .filter(|since| (1..=now).contains(since))
+                    .unwrap_or(now)
+            },
+        },
         cwd: s.cwd.clone(),
         created_at: s.created_at,
         model: payload.model.clone(),
@@ -1100,6 +1159,41 @@ pub fn agent_kind_from_str(tag: &str) -> Option<AgentKind> {
         "claude_code" => Some(AgentKind::ClaudeCode),
         "codex" => Some(AgentKind::Codex),
         _ => None,
+    }
+}
+
+impl Thread {
+    /// Restamp [`Self::status_mark`] if the status changed since it was last
+    /// observed. Returns whether it did.
+    pub fn observe_status(&mut self, now_secs: i64) -> bool {
+        if self.status_mark.status == self.status
+            && self.status_mark.runs_ended == self.rail.runs_ended
+        {
+            return false;
+        }
+        self.status_mark = StatusMark {
+            status: self.status,
+            runs_ended: self.rail.runs_ended,
+            since_secs: now_secs,
+        };
+        true
+    }
+
+    /// When the thread entered its current status, in Unix seconds. `None`
+    /// while a change has not been observed yet: the old date would belong to
+    /// the old status, and a caller should read that as "just now".
+    pub fn status_since_secs(&self) -> Option<i64> {
+        (self.status_mark.status == self.status
+            && self.status_mark.runs_ended == self.rail.runs_ended)
+            .then_some(self.status_mark.since_secs)
+    }
+
+    /// When the thread went idle, if it is idle now and that has been
+    /// observed. This is what the session file keeps.
+    pub fn idle_since_secs(&self) -> Option<i64> {
+        (self.status == ThreadStatus::Idle)
+            .then(|| self.status_since_secs())
+            .flatten()
     }
 }
 
@@ -1363,6 +1457,7 @@ mod tests {
                 opened_from_phone: None,
                 host_session: None,
                 transcript_cwd: None,
+                idle_since: None,
             }),
         }
     }
@@ -1765,5 +1860,105 @@ mod tests {
             "6b030d25-d996-45cb-a270-f1d9c2a0610f",
         );
         assert_eq!(bare.session_id, None);
+    }
+
+    fn claude_thread() -> Thread {
+        Thread::new_terminal(
+            "Timed",
+            "/home/me",
+            Some(crate::agent_launcher::TerminalAgent::ClaudeCode),
+        )
+    }
+
+    /// A status is dated when a look first finds it, and a look that finds it
+    /// unchanged keeps the old date: "waiting 6 min" must not restart every
+    /// frame.
+    #[test]
+    fn a_status_change_is_dated_once_when_observed() {
+        let mut thread = claude_thread();
+        thread.status_mark.since_secs = 100;
+        assert_eq!(thread.status_since_secs(), Some(100));
+
+        thread.status = ThreadStatus::WaitingForInput;
+        assert_eq!(
+            thread.status_since_secs(),
+            None,
+            "an unobserved change must not borrow the previous status's date"
+        );
+        assert!(thread.observe_status(200));
+        assert_eq!(thread.status_since_secs(), Some(200));
+
+        assert!(!thread.observe_status(300), "same status, no restamp");
+        assert_eq!(thread.status_since_secs(), Some(200));
+    }
+
+    /// The idle date survives a restart, so a session left a week ago does
+    /// not come back looking as fresh as one that finished a minute ago.
+    #[test]
+    fn the_idle_date_round_trips_through_the_session_file() {
+        let mut thread = claude_thread();
+        thread.status_mark.since_secs = 1_700_000_000;
+        let surface = thread_to_surface(&thread, None);
+        assert_eq!(
+            surface.agent.as_ref().unwrap().idle_since,
+            Some(1_700_000_000)
+        );
+        let restored = thread_from_surface(&surface).expect("terminal thread restores");
+        assert_eq!(restored.status, ThreadStatus::Idle);
+        assert_eq!(restored.status_since_secs(), Some(1_700_000_000));
+    }
+
+    /// A run that began and ended between two looks leaves the status where
+    /// it was; the run count still says something happened, and the idle
+    /// period starts again.
+    #[test]
+    fn a_run_seen_only_by_its_end_restarts_the_idle_date() {
+        let mut thread = claude_thread();
+        thread.status_mark.since_secs = 100;
+        thread
+            .rail
+            .record_run_end(crate::rail_state::RunOutcome::Finished);
+        assert_eq!(thread.status, ThreadStatus::Idle);
+        assert_eq!(thread.status_since_secs(), None);
+        assert!(thread.observe_status(500));
+        assert_eq!(thread.status_since_secs(), Some(500));
+    }
+
+    /// A date the file could not honestly hold is dropped for "now", the late
+    /// side, rather than trusted.
+    #[test]
+    fn an_impossible_idle_date_restores_as_now() {
+        let thread = claude_thread();
+        for bad in [i64::MIN, -5, 0, i64::MAX] {
+            let mut surface = thread_to_surface(&thread, None);
+            surface.agent.as_mut().unwrap().idle_since = Some(bad);
+            let before = now_unix_secs();
+            let restored = thread_from_surface(&surface).expect("terminal thread restores");
+            let since = restored
+                .status_since_secs()
+                .expect("restored idle is dated");
+            assert!(
+                since >= before && since <= now_unix_secs(),
+                "{bad} was trusted"
+            );
+        }
+    }
+
+    /// Only an idle date is written: a session that was running at the quit
+    /// comes back idle from now, not idle since its run began.
+    #[test]
+    fn a_session_not_idle_at_the_quit_restores_idle_from_now() {
+        let mut thread = claude_thread();
+        thread.status = ThreadStatus::Thinking;
+        thread.observe_status(1_700_000_000);
+        let surface = thread_to_surface(&thread, None);
+        assert_eq!(surface.agent.as_ref().unwrap().idle_since, None);
+
+        let before = now_unix_secs();
+        let restored = thread_from_surface(&surface).expect("terminal thread restores");
+        let since = restored
+            .status_since_secs()
+            .expect("restored idle is dated");
+        assert!(since >= before, "dated from the restore, not the old run");
     }
 }

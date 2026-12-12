@@ -1458,6 +1458,7 @@ mod tests {
                 opened_from_phone: None,
                 host_session: None,
                 transcript_cwd: None,
+                idle_since: None,
             }),
         }
     }
