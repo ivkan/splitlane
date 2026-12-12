@@ -715,6 +715,16 @@ mod tests {
             .arg("30")
             .spawn()
             .expect("sleep");
+        // The child may still carry this test's own name for a moment after
+        // `spawn` returns, until its exec lands; compare only once it has.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while commands_under(None, child.id())
+            .first()
+            .is_none_or(|command| command.command != "sleep 30")
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         let snapshot = ProcessSnapshot::capture().expect("snapshot");
         let found = commands_under(Some(&snapshot), child.id());
         let without = commands_under(None, child.id());
