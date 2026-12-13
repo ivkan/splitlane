@@ -63,6 +63,14 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.5.0" date="2026-12-13">
+      <description>
+        <p>The Overview is one queue of every session in every project: what
+        waits for you, what finished, what is working. A waiting Claude Code
+        session can be answered from its row, and the right side is the
+        selected session's own terminal, which you can type into.</p>
+      </description>
+    </release>
     <release version="0.4.0" date="2026-11-22">
       <description>
         <p>The sessions an agent opens gather as tabs of one pane beside it,

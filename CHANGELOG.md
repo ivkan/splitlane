@@ -6,6 +6,34 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-13
+
+### Added
+
+- **The Overview: one queue of every session in every project.** `⌘⇧K`
+  (`Ctrl+Shift+K` on Linux and Windows), the `Overview` row at the top of the
+  rail, or a click on the title bar's chip opens it beside the rail. Sessions
+  are sorted into Needs you (waiting for an answer or failed, oldest first,
+  with the question when the agent says it), Finished (ended and not yet
+  looked at, newest first), Working and Idle. A session that opened others
+  carries them on one row. A session idle for more than a day leaves the
+  Overview but stays in its project. See [Overview](docs/user/index.md).
+- **Answer a waiting Claude Code session from the Overview.** A selected
+  session waiting on a permission prompt shows its choices as buttons with
+  their digits; a click or the digit answers it. A choice that widens what
+  the agent may do without asking is left to the terminal.
+- **The Overview's right side is the selected session's own terminal.** You
+  can type into it, scroll it and select from it as in its pane. A program on
+  the main screen, such as Claude Code in its default mode or a shell, keeps
+  its pane's size, so its scrollback is not reflowed; a full-screen program
+  takes the Overview's size and gets its pane's back when you leave.
+
+### Changed
+
+- **The Overview replaces Activity.** The title bar's chip and `⌘⇧K` now open
+  the Overview, and `⌘⇧K` works from anywhere, not only from a terminal.
+- Dependencies: `serde_json` updated past its new advisories.
+
 ## [0.4.0] - 2026-11-22
 
 ### Added
