@@ -22,7 +22,7 @@ export const POSTS = [
     title: "One agent hands out the work: coordinating agent sessions in Splitlane",
     description:
       "An agent in a pane can open other agent sessions, hand each a task, wait for its turn to end and read the answer. How the loop runs, what the exit codes of wait mean, and where it stops.",
-    published: "2026-12-08",
+    published: "2026-12-13",
   },
   {
     slug: "why-not-just-tmux",
