@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One agent hands out the work: coordinating agent sessions in Splitlane</title>
+<meta name="description" content="An agent in a pane can open other agent sessions, hand each a task, wait for its turn to end and read the answer. How the loop runs, what the exit codes of wait mean, and where it stops.">
+<link rel="canonical" href="https://splitlane.dev/blog/one-agent-hands-out-the-work/">
+<meta name="theme-color" content="#fbfbfa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d0e10" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Splitlane">
+<meta property="og:url" content="https://splitlane.dev/blog/one-agent-hands-out-the-work/">
+<meta property="og:title" content="One agent hands out the work: coordinating agent sessions in Splitlane">
+<meta property="og:description" content="An agent in a pane can open other agent sessions, hand each a task, wait for its turn to end and read the answer. How the loop runs, what the exit codes of wait mean, and where it stops.">
+<meta property="og:image" content="https://splitlane.dev/blog/one-agent-hands-out-the-work/preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="The post's title next to Splitlane's rail, where a session named plan carries the count 4 and a bracket joins it to the four sessions it opened.">
+<meta property="article:published_time" content="2026-12-13">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="One agent hands out the work: coordinating agent sessions in Splitlane">
+<meta name="twitter:description" content="An agent in a pane can open other agent sessions, hand each a task, wait for its turn to end and read the answer. How the loop runs, what the exit codes of wait mean, and where it stops.">
+<meta name="twitter:image" content="https://splitlane.dev/blog/one-agent-hands-out-the-work/preview.png">
+<meta name="twitter:image:alt" content="The post's title next to Splitlane's rail, where a session named plan carries the count 4 and a bracket joins it to the four sessions it opened.">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Splitlane blog" href="/blog/feed.xml">
+<link rel="preload" href="/fonts/geist-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/site.css">
+<script src="/js/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/img/logo-64.png" width="28" height="28" alt=""> Splitlane</a>
+    <nav class="nav" aria-label="Main">
+      <a class="wide" href="/#how">How it knows</a>
+      <a class="wide" href="/#phone">Phone</a>
+      <a href="/compare/">Compare</a>
+      <a href="/blog/" aria-current="page">Blog</a>
+      <a class="wide" href="https://github.com/ivkan/splitlane/blob/main/docs/user/index.md">Docs</a>
+      <a href="https://github.com/ivkan/splitlane">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<article class="page post" aria-labelledby="title">
+  <div class="wrap">
+    <div class="prose">
+      <p class="post-meta"><a href="/blog/">Blog</a> · <time datetime="2026-12-13">13 December 2026</time></p>
+      <h1 id="title">One agent hands out the work: coordinating agent sessions in Splitlane</h1>
+
+      <p>For a while my loop with two agents looked like this: Claude Code writes a change, I copy its answer, paste it into a Codex pane with "review this", wait, copy the review back. Splitlane has a menu item for that (<strong>Send last answer to</strong> another pane), but I was still the one carrying text between panes and noticing when each side had finished.</p>
+      <p>An agent in a pane can do that carrying itself: open other agent sessions, hand each a task, wait for its turn to end, read the answer and close it. That has worked since 0.2.0 (9 October 2026). 0.4.0 (22 November 2026) changed how it looks on screen and let it go one level deeper.</p>
+
+      <h2 id="the-loop-as-the-agent-runs-it">The loop, as the agent runs it</h2>
+      <p>Nothing has to be installed first. Each time Splitlane starts, it writes a skill for Claude Code and Codex (<code>skills/splitlane-fleet/SKILL.md</code> under <code>~/.claude</code>, <code>~/.codex</code> and <code>~/.agents</code>, only where that directory exists). So in a pane you ask in plain words: "open a reviewer session in Splitlane and give it this diff". Underneath, the agent runs the same CLI you can run yourself:</p>
+      <pre class="code"><code>n=$(splitlane add --agent claude_code --name reviewer \
+      --prompt "Review the current diff and list the top risks." --submit --json | jq .runs_ended)
+splitlane wait --match reviewer --until turn-end --after "$n" --timeout 600
+splitlane answer reviewer --after "$n"
+splitlane close reviewer</code></pre>
+      <p><code>add</code> opens the session and submits the first task. <code>runs_ended</code> is a count of finished turns, read before the prompt goes in, so a turn that ends before <code>wait</code> starts is still seen. <code>answer</code> prints the session's last answer from the agent's own transcript, not from the screen; that works for Claude Code and Codex only, more on the rest below.</p>
+      <p>The next task goes in with <code>splitlane send reviewer "&lt;task&gt;" --submit</code>, and its output carries a new <code>runs_ended</code>: that is the next <code>--after</code>. Reusing the old one makes <code>wait</code> return at once on the turn that is already over. When the plan changes, <code>splitlane interrupt reviewer</code> stops the turn and leaves the session open; only Claude Code has a known interrupt key, so for other agents it is refused.</p>
+      <p>In the rail the opened sessions sit under the one that opened them, joined by a bracket in the margin. The opener's row counts them and folds them away; folded, the row says what they are doing. Each one's pane header says <code>opened by &lt;name&gt;</code>.</p>
+
+      <h2 id="what-wait-tells-the-agent">What <code>wait</code> tells the agent</h2>
+      <p>Output going quiet is a poor sign that an agent has finished: it can print nothing for half a minute while it writes, and a permission prompt prints nothing at all. <code>--until turn-end</code> waits on the same state the rail shows, and the exit code says which way the turn ended:</p>
+      <table class="table">
+        <thead>
+          <tr><th scope="col">Exit</th><th scope="col">Meaning</th><th scope="col">What the lead agent should do</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row"><code>0</code></th><td data-label="Meaning">The turn ended</td><td data-label="What the lead agent should do">Read the answer</td></tr>
+          <tr><th scope="row"><code>5</code></th><td data-label="Meaning">The session is asking a person something</td><td data-label="What the lead agent should do">Pass the question on, do not answer it</td></tr>
+          <tr><th scope="row"><code>6</code></th><td data-label="Meaning">The run failed</td><td data-label="What the lead agent should do">Read what happened</td></tr>
+          <tr><th scope="row"><code>7</code></th><td data-label="Meaning">Nothing can say a turn ended for this session</td><td data-label="What the lead agent should do">Fall back to <code>--idle</code> with a sentinel, or a report file</td></tr>
+          <tr><th scope="row"><code>10</code></th><td data-label="Meaning">The turn was stopped before it finished</td><td data-label="What the lead agent should do">Nothing to read; the session is idle</td></tr>
+          <tr><th scope="row"><code>4</code></th><td data-label="Meaning">Timeout, still running</td><td data-label="What the lead agent should do">Wait again or check</td></tr>
+        </tbody>
+      </table>
+      <p>One case looks like <code>0</code> and is really a question. A session opened by an agent is told its task came from another agent, and may ask before it commits, pushes or deletes anything. It asks by ending its turn with the question as ordinary text, so <code>wait</code> exits <code>0</code>, and the lead has to read the answer and pass the question on.</p>
+      <p>Exit <code>0</code> is the end of a turn, not always the end of the work. An agent that started its tests in the background ends its turn and picks up again when they finish. For Claude Code, <code>--settled</code> waits through that. A session that left a dev server running never settles; that wait exits <code>11</code> (<code>unsettled</code>) instead of <code>4</code>, and the right move is to read the answer, not to wait again.</p>
+      <p>If the lead ended its own turn without a <code>wait</code> running, Splitlane writes one line into the lead's pane once it is idle with an empty input line:</p>
+      <pre class="code"><code>[Splitlane] "reviewer" (surface 4294967336), a session this one opened, has ended its turn. Read its answer with: splitlane answer 4294967336. Sent by the app, not typed by a person.</code></pre>
+      <p><code>"tell_opener": false</code> in <code>splitlane.json</code> turns that off.</p>
+
+      <h2 id="what-0-4-0-changed">What 0.4.0 changed</h2>
+      <p>Before 0.4.0, opened sessions spread over the other panes, and opening one could replace the coordinator's own pane. Now the first one goes to an empty pane or a new pane beside the coordinator, and every one after it joins that pane as a tab, with a status dot per tab in the header. The coordinator and your other panes stay where they are. With no room at all, the session waits in the rail; <code>add</code> never replaces a pane. After a restart the pane comes back with the same tabs in the same order.</p>
+      <p>The other change is depth. A session opened by another can now open sessions of its own, one level further down, and the limit of eight running sessions is shared by the whole tree.</p>
+
+      <h2 id="what-an-agent-is-not-allowed-to-do">What an agent is not allowed to do</h2>
+      <p>Splitlane once had a global switch that let any caller type into any pane (Free access), and 0.2.0 removed it. The rule now is ownership:</p>
+      <ul>
+        <li><strong>It reaches only what it opened,</strong> and what those sessions opened. No setting is needed for that, because it is no more than starting a second agent in its own shell. Into a session <strong>you</strong> opened, nothing is written until you allow it: the agent's pane shows <code>plan wants to send messages to api</code>, with Allow and Don't allow. The answer holds for that pair of sessions until you quit.</li>
+        <li><strong>A question meant for you stays yours.</strong> No agent types into a session that is waiting for a person, and the notification says which session opened the one that is asking.</li>
+        <li><strong>Text from an agent says so.</strong> It arrives after a line starting <code>[Splitlane] Sent by the agent session "&lt;name&gt;", not typed by a person.</code></li>
+        <li><strong>Eight at most, two levels deep.</strong> The sessions an opened session starts open none.</li>
+        <li><strong>Every step is written down.</strong> <code>orchestration.jsonl</code> in the cache directory gets one JSON line per open, refusal, prompt handed over, turn started or ended, wait for a person, exit and close. It records a prompt's length, never its text.</li>
+      </ul>
+
+      <h2 id="where-it-stops">Where it stops</h2>
+      <ul>
+        <li><strong>Reading answers works for two agents.</strong> <code>splitlane answer</code> reads Claude Code's and Codex's own session files and exits <code>7</code> for the other fourteen. For those, the lead asks for a report file (<code>send --report-file</code>) and waits for a <code>REPORT_DONE</code> line.</li>
+        <li><strong>Turn signals depend on the agent.</strong> <code>wait --until turn-end</code> refuses with <code>7</code> for every agent without a hook, and for any agent before its first hook frame, rather than guess from silence. Six of the supported agents expose no hook surface Splitlane can use.</li>
+        <li><strong>A finish arrives 3 to 6 seconds after the agent stops.</strong> The rail holds a finish for 3 seconds so that a session picking up again after a background task is not reported as done.</li>
+        <li><strong>A session left open keeps spending.</strong> The skill tells the agent to close each session once its turn is over; a lead that forgets leaves it running in the rail.</li>
+        <li><strong>It is local only.</strong> The lead and the sessions it opens run on one machine; there is no SSH and no second computer.</li>
+      </ul>
+      <p>The commands, flags and exit codes are in <a href="https://github.com/ivkan/splitlane/blob/main/docs/user/scripting.md#coordinating-agents-from-a-lead-agent">Scripting</a>, and the tab rules in <a href="https://github.com/ivkan/splitlane/blob/main/docs/user/layouts.md">Layouts</a>. Splitlane is my project, free and GPL-3.0-or-later; release builds are macOS (Apple Silicon) and Linux.</p>
+      <p>If you run a lead agent some other way, I'd like to hear what it does when a session stops on a question.</p>
+    </div>
+
+    <div class="cta cta-left">
+      <a class="button" href="https://github.com/ivkan/splitlane/releases/latest">Download for macOS</a>
+      <a class="button quiet" href="/#install">All platforms</a>
+    </div>
+  </div>
+</article>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/img/logo-64.png" width="28" height="28" alt=""> Splitlane</a>
+    <nav aria-label="Footer">
+      <a href="https://github.com/ivkan/splitlane/blob/main/docs/user/index.md">Docs</a>
+      <a href="https://github.com/ivkan/splitlane/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="/compare/">Compare</a>
+      <a href="/blog/">Blog</a>
+      <a href="/blog/feed.xml">RSS</a>
+      <a href="https://app.splitlane.dev">Phone page</a>
+      <a href="https://github.com/ivkan/splitlane">GitHub</a>
+    </nav>
+    <p class="legal">Splitlane is free software under the <a href="https://github.com/ivkan/splitlane/blob/main/LICENSE">GPL-3.0-or-later</a>. Product names shown are trademarks of their owners, used only to identify those tools; Splitlane is not affiliated with or endorsed by them.</p>
+  </div>
+</footer>
+</body>
+</html>
