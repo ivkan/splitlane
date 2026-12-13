@@ -8,6 +8,7 @@
 pub mod answer;
 pub mod facts;
 pub mod model;
+pub mod new_session;
 pub mod rail;
 pub mod view;
 

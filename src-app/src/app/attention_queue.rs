@@ -196,7 +196,8 @@ impl SplitlaneApp {
             &order,
             |index| self.workspaces.get(index).and_then(|ws| ws.group),
             &self.project_groups,
-        );
+        )
+        .with_last(self.general_idx());
         sections
             .ungrouped
             .iter()
@@ -206,6 +207,7 @@ impl SplitlaneApp {
                     .iter()
                     .flat_map(|(_, members)| members.iter()),
             )
+            .chain(sections.last.iter())
             .enumerate()
             .map(|(position, &ws_idx)| (ws_idx, position))
             .collect()

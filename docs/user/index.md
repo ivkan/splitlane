@@ -123,9 +123,21 @@ type into it, scroll it and select from it as in its pane - with what you
 last asked it and its branch - for a session that opened others, the
 sessions it opened instead of the branch, each a click away - with **Open in pane** (also `⏎` or a double
 click), **Review diff**, and **Stop** while a Claude Code turn runs. The menu
-above the queue shows one group or one project. While the Overview is open
+above the queue shows one group or one project. The **+** beside it (also
+`⌘N` while the Overview is open) starts a session: pick the project - the
+one the menu shows, or the selected row's, is already picked - and the
+agent, type what it should do if you like, and press `⏎`. The session starts
+without taking a pane and is selected, so you are looking at it at once.
+While the Overview is open
 the rail lists only the projects with something going on; a click on one
 leaves the Overview for its panes, and so does `Esc` or `⌘⇧K`.
+
+**General** is the project for a session that belongs to no project: a
+question, a quick script. Splitlane makes its folder, `~/Splitlane/general`,
+the first time it starts, and General is always the last row of the rail,
+under every group. It is not your home folder on purpose: an agent started
+there could read everything you have. If you close General, it comes back the
+next time Splitlane starts.
 
 **Active only**, in the rail's `PROJECTS` row, hides the sessions nothing is happening in. It keeps the sessions
 that are running, waiting, failed, finished and unread, or idle with a shell

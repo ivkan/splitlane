@@ -21,7 +21,7 @@
 mod active_only;
 mod affordances;
 mod context_menus;
-mod create;
+pub(crate) mod create;
 mod groups;
 pub(crate) mod limits_footer;
 // Shared with the sessions sidebar (`app::sessions_sidebar`), which filters its
@@ -226,7 +226,8 @@ impl SplitlaneApp {
             &display_order,
             |index| self.workspaces.get(index).and_then(|ws| ws.group),
             &self.project_groups,
-        );
+        )
+        .with_last(self.general_idx());
         for (position, &ws_idx) in sections.ungrouped.iter().enumerate() {
             list = self.project_block(list, ws_idx, position > 0, &shared, cx);
         }
@@ -241,6 +242,10 @@ impl SplitlaneApp {
             list = list.child(ungrouped_drop_band(ui, cx));
         }
         list = self.render_group_sections(list, &sections, &shared, window, cx);
+        if let Some(ws_idx) = sections.last {
+            let separated = !sections.ungrouped.is_empty() || !sections.groups.is_empty();
+            list = self.project_block(list, ws_idx, separated, &shared, cx);
+        }
 
         let list = div()
             .id("agents-sidebar-list")

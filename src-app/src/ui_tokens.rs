@@ -322,6 +322,11 @@ pub mod overview {
     pub const BELOW_INDENT: Pixels = px(58.);
     /// The column the labels under the selected session sit in.
     pub const FACT_LABEL: Pixels = px(72.);
+    /// The new-session card under the header's `+`: room for a project's
+    /// name and both agents side by side.
+    pub const NEW_SESSION: Pixels = px(340.);
+    /// The tallest the card's project list grows before it scrolls.
+    pub const NEW_SESSION_LIST_MAX: Pixels = px(220.);
     /// How much of the waiting colour tints the Needs you block. The light
     /// theme takes more: at the dark theme's share the block's edge all but
     /// disappears on white, and the block is held up by its dots alone.

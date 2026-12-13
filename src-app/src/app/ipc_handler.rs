@@ -3490,7 +3490,8 @@ impl SplitlaneApp {
                     &order,
                     |index| self.workspaces.get(index).and_then(|ws| ws.group),
                     &self.project_groups,
-                );
+                )
+                .with_last(self.general_idx());
                 let groups: Vec<_> = sections
                     .groups
                     .iter()
@@ -3509,6 +3510,7 @@ impl SplitlaneApp {
                     .iter()
                     .copied()
                     .chain(sections.groups.iter().flat_map(|(_, members)| members.iter().copied()))
+                    .chain(sections.last)
                     .filter_map(|index| Some((index, self.workspaces.get(index)?)))
                     .map(|(index, ws)| {
                         // The shells running a command, after the sessions:

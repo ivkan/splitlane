@@ -60,6 +60,8 @@ pub(crate) struct OverviewState {
     snapshot: Option<Snapshot>,
     /// The row the pointer is on.
     pub(crate) hovered: Option<SessionKey>,
+    /// The new-session card under the header's `+`, while it is open.
+    pub(crate) new_session: Option<crate::app::overview::new_session::NewSession>,
     peek: Option<Peek>,
 }
 
@@ -171,6 +173,15 @@ impl SplitlaneApp {
 
     /// The chosen filter against the projects as they are now. A project that
     /// has been closed filters nothing out.
+    /// The filter as it stands, against the projects as they are now.
+    pub(crate) fn resolve_overview_filter(&self) -> OverviewFilter {
+        self.resolve_filter(
+            self.overview
+                .as_ref()
+                .map_or(ChosenFilter::All, |state| state.filter),
+        )
+    }
+
     fn resolve_filter(&self, chosen: ChosenFilter) -> OverviewFilter {
         match chosen {
             ChosenFilter::All => OverviewFilter::All,
@@ -222,6 +233,19 @@ impl SplitlaneApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The new-session card has the keyboard while it is open; what it
+        // does not take is the task's own text.
+        if self.handle_overview_new_session_key(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
+        if self
+            .overview
+            .as_ref()
+            .is_some_and(|state| state.new_session.is_some())
+        {
+            return;
+        }
         let key = event.keystroke.key.as_str();
         let modified = event.keystroke.modifiers.modified();
         if modified {
@@ -1141,6 +1165,7 @@ impl SplitlaneApp {
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 if let Some(state) = this.overview.as_mut() {
                     state.filter_open = !state.filter_open;
+                    state.new_session = None;
                 }
                 cx.notify();
             }));
@@ -1160,7 +1185,9 @@ impl SplitlaneApp {
                     .child("Overview"),
             )
             .child(button)
+            .child(self.render_overview_new_session_button(ui, cx))
             .children(menu)
+            .children(self.render_overview_new_session(ui, cx))
             .into_any_element()
     }
 

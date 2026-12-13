@@ -1229,6 +1229,8 @@ impl SplitlaneApp {
             overview: None,
             overview_focus: cx.focus_handle(),
             overview_scroll: gpui::ScrollHandle::new(),
+            overview_last_project: None,
+            overview_awaiting_worktree: std::collections::HashMap::new(),
             pending_exit: None,
             pending_exit_offers_keep: false,
             // Word the last run left on its way out without a question; said
@@ -1555,6 +1557,7 @@ impl SplitlaneApp {
         // over this, not the source - see `app::agent_state_pass`.
         app.spawn_agent_state_pass(cx);
         app.announce_kept_from_last_run(cx);
+        app.ensure_general_project(cx);
 
         app
     }

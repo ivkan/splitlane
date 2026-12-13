@@ -12,6 +12,13 @@ Notable changes to Splitlane are recorded here. The format follows
   that say what they run (`$ pnpm dev`) and for how long.
 - **A coordinator's side in the Overview lists the sessions it opened,** with
   their states; a click selects one.
+- **General, the project for sessions without one.** Its folder,
+  `~/Splitlane/general`, is made on the first launch, and it is always the
+  last row of the rail. `New chat` starts there rather than in the home
+  folder.
+- **Start a session from the Overview** with the `+` in its header or `⌘N`:
+  pick the project and the agent, optionally type the task, press `⏎`. The
+  session starts without taking a pane and is selected.
 - **Hovering a row of the Overview** shows the last lines of its screen under
   it, or a waiting session's whole question and its choices, without
   selecting it.

@@ -1396,6 +1396,12 @@ struct SplitlaneApp {
     /// The queue's scroll position, moved by the arrow keys so the selected
     /// row stays in view.
     overview_scroll: gpui::ScrollHandle,
+    /// The project the Overview last started a session in, offered first the
+    /// next time (`app::overview::new_session`).
+    overview_last_project: Option<u64>,
+    /// Sessions started from the Overview whose worktree is still being made,
+    /// with the first message each is to be given once its terminal starts.
+    overview_awaiting_worktree: std::collections::HashMap<u64, Option<String>>,
     /// Leaving the app while an agent is mid-turn asks first
     /// (`app::exit_guard`). `Some` while the card is up.
     pending_exit: Option<crate::app::exit_guard::ExitIntent>,
