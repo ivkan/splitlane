@@ -504,6 +504,10 @@ pub struct TerminalView {
     /// window dimensions, so shell init bytes land in a 120×40 grid. After the
     /// first resize we clear the grid so those garbled bytes don't appear.
     needs_initial_clear: Arc<std::sync::atomic::AtomicBool>,
+    /// Set by the Overview for the one frame it draws this view.
+    shown_in_overview: bool,
+    /// The size last laid out anywhere but the Overview: its pane's.
+    size_outside_overview: Arc<Mutex<Option<TerminalWindowSize>>>,
     /// Last window size measured by `TerminalElement::build_layout`.
     terminal_window_size: Arc<Mutex<Option<TerminalWindowSize>>>,
     /// When the kernel's size for this PTY was last compared with the size
@@ -600,6 +604,46 @@ impl TerminalView {
     pub fn bind_surface(&mut self, thread_id: u64, is_agent: bool) {
         self.agent_thread_id = Some(thread_id);
         self.surface_is_agent = is_agent;
+    }
+
+    /// The Overview draws this view in the frame being rendered.
+    pub(crate) fn show_in_overview(&mut self) {
+        self.shown_in_overview = true;
+    }
+
+    /// The size the Overview holds this session at, or `None` when it may
+    /// take the Overview's own.
+    ///
+    /// A program on the alternate screen repaints the whole screen and keeps
+    /// no history, so a new size costs it nothing. One on the main screen
+    /// redraws for each new width into its scrollback, so it keeps its
+    /// pane's size - or, never laid out in a pane by this window, the size
+    /// its grid already has, rather than taking the Overview's as its first.
+    fn overview_hold(&self) -> Option<TerminalWindowSize> {
+        let alt_screen = self
+            .terminal
+            .session_backend()
+            .modes()
+            .contains(Modes::ALT_SCREEN);
+        if alt_screen {
+            return None;
+        }
+        let pane = *self
+            .size_outside_overview
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        Some(pane.unwrap_or_else(|| self.current_window_size()))
+    }
+
+    /// The room the grid takes in the Overview, margins included, when it
+    /// is held at a size of its own.
+    pub(crate) fn overview_grid_extent(&self) -> Option<(gpui::Pixels, gpui::Pixels)> {
+        let size = self.overview_hold()?;
+        let inset = gpui::px(crate::app::constants::PANE_TERMINAL_INSET) * 2.0;
+        Some((
+            self.cell_width * size.cols as f32 + inset,
+            self.line_height * size.rows as f32 + inset,
+        ))
     }
 
     fn recorded_window_size(&self) -> Option<TerminalWindowSize> {
@@ -1745,6 +1789,8 @@ impl TerminalView {
             mouse_down_link: None,
             ime_marked_text: String::new(),
             needs_initial_clear: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            shown_in_overview: false,
+            size_outside_overview: Arc::new(Mutex::new(None)),
             terminal_window_size: Arc::new(Mutex::new(None)),
             pty_size_checked_at: None,
             pty_size_apart_from: None,
@@ -2674,7 +2720,13 @@ impl Render for TerminalView {
             keystroke_at,
         );
 
-        let terminal_body = terminal_element;
+        let terminal_element =
+            terminal_element.keeping_size_outside_overview(self.size_outside_overview.clone());
+        let terminal_body = if std::mem::take(&mut self.shown_in_overview) {
+            terminal_element.in_overview(self.overview_hold())
+        } else {
+            terminal_element
+        };
 
         // Search overlay bar
         let search_active = self.search_active;

@@ -1535,7 +1535,6 @@ impl SplitlaneApp {
         let state = fact.state;
         let unread = fact.unread_secs.is_some();
         let name = fact.name.clone();
-        let lines = self.overview_snapshot(key, cx);
 
         let mut sub = vec![project.clone()];
         sub.extend(agent);
@@ -1632,27 +1631,48 @@ impl SplitlaneApp {
                     )
                 });
 
+        // The session's own terminal view rather than a picture of it. No
+        // pane draws while the Overview is open, so this is the view's only
+        // place on screen, and typing, scrolling and selecting work as in
+        // its pane.
+        let live = self.overview_terminal(key, cx);
+        // A program on the main screen keeps its pane's size (see
+        // `overview_hold`), so its grid is given exactly its own room: it
+        // scrolls sideways when the pane is the wider, and when the pane is
+        // the taller its top is what is cut, never the prompt at its foot.
+        let held = live.as_ref().and_then(|live| {
+            live.update(cx, |view, _| {
+                view.show_in_overview();
+                view.overview_grid_extent()
+            })
+        });
         let screen = div()
             .id("overview-screen")
             .flex_1()
             .min_h_0()
-            .overflow_hidden()
             .flex()
-            .flex_col()
-            .justify_end()
-            .py(tok::space::LG)
-            .px(tok::space::XXL)
-            .font_family(tok::font::MONO)
-            .text_size(tok::mono::BODY)
-            .text_color(ui.text_body)
-            .children(lines.into_iter().map(|line| {
+            .flex_row()
+            .items_end()
+            .overflow_x_scroll()
+            .overflow_y_hidden();
+        let screen = match live {
+            Some(live) => {
+                let grid = div().flex_none();
+                let grid = match held {
+                    Some((width, height)) => grid.w(width).h(height),
+                    None => grid.size_full(),
+                };
+                screen.child(grid.child(live))
+            }
+            // A session this window has no terminal for, such as one opened
+            // from the phone and never shown: its pane can still open it.
+            None => screen.items_center().justify_center().child(
                 div()
-                    .flex_none()
-                    .whitespace_nowrap()
-                    .overflow_hidden()
-                    .min_h(tok::row::CAPTION.min(px(16.)))
-                    .child(line)
-            }));
+                    .text_size(tok::text::CAPTION)
+                    .text_color(ui.muted)
+                    .child("Open it in its pane to see the session."),
+            ),
+        };
 
         let asked = asked.filter(|_| !private);
         let branch = (!branch.is_empty()).then_some(branch);
@@ -1666,7 +1686,10 @@ impl SplitlaneApp {
         // Labels in one column and values in another, rather than a row per
         // fact: a value truncated inside a row inside a column was given no
         // width and drew only its ellipsis.
-        let footer = (!facts.is_empty()).then(|| {
+        // Two rows whether or not both facts are known yet: the prompt is
+        // read in the background, and a footer that grew when it arrived
+        // would resize the live terminal above it a second time.
+        let footer = {
             let labels = facts.iter().map(|(label, _, _)| {
                 div()
                     .h(tok::row::CAPTION)
@@ -1712,7 +1735,8 @@ impl SplitlaneApp {
                         .children(labels),
                 )
                 .child(div().flex_1().min_w_0().flex().flex_col().children(values))
-        });
+                .min_h(tok::row::CAPTION * 2. + tok::space::MD + tok::space::LG)
+        };
 
         Some(
             div()
@@ -1729,7 +1753,7 @@ impl SplitlaneApp {
                 .border_color(ui.border)
                 .child(header)
                 .child(screen)
-                .children(footer)
+                .child(footer)
                 .into_any_element(),
         )
     }

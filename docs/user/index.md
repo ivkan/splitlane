@@ -115,7 +115,8 @@ A choice that stops the agent asking - `don't ask again`, `always allow`,
 terminal, and a choice that asks you what to do instead
 opens the session in its pane, where you type it. Other agents' questions say
 `waiting for input` and are answered in the pane. Selecting a finished session
-marks it read. The right side shows the selected session's screen, what you
+marks it read. The right side is the selected session's own terminal - you can
+type into it, scroll it and select from it as in its pane - with what you
 last asked it and its branch, with **Open in pane** (also `⏎` or a double
 click), **Review diff**, and **Stop** while a Claude Code turn runs. The menu
 above the queue shows one group or one project. While the Overview is open

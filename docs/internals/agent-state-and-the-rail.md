@@ -1740,16 +1740,41 @@ any yes that says more than `Yes` is kept there too, and a wrapped line is
 joined to its choice before the choice is judged: a label cut at `don't`
 would pass for an ordinary one. A line that does not start under its
 choice's text refuses the whole menu rather than guess at it. A choice after which the
-agent waits for what to do instead opens the session in its pane, since the
-Overview's right side cannot be typed into yet. Other agents get no buttons;
+agent waits for what to do instead opens the session in its pane, where the
+person types it. Other agents get no buttons;
 Codex's question is not in its files, and a guess at its menu could press
 the wrong thing.
 
-**The right side is the screen as text, read sparingly.** Reading walks the
-session's whole history on the render thread, so it is read again only when
-the terminal has printed since, and at most every 300 ms while it prints.
-The Overview repaints itself twice a second while open, so the screen and
-the times on the rows move when nothing else redraws the window.
+**The right side is the session's own terminal.** It is the same terminal
+view the pane draws, not a copy: since no pane draws while the Overview is
+open, it has one place on screen, and typing, scrolling, selecting and a
+draft half typed all carry over to the pane and back.
+
+**A program on the main screen keeps its pane's size.** Claude Code in its
+default mode prints onto the main screen and redraws for each new width
+into the scrollback; a session widened for the Overview and narrowed
+back for its pane was found with lines doubled where the screen met its
+history, and its prompt gone from view. So the Overview draws such a session
+at its pane's size - the size last laid out anywhere but the Overview, or,
+for a session this window has never laid out, the size its grid already has,
+never the Overview's as a first size - left-aligned, scrolling sideways when
+the pane is the wider and cut at the top, never at the prompt, when it is
+the taller. The Overview only says that it draws the view this frame
+(`show_in_overview`); the view decides the hold from its own screen mode, so
+a pane, which never says so, never inherits it. A program on the alternate
+screen - Claude Code with `"tui": "fullscreen"`, editors, pagers - repaints
+the whole screen and keeps no history, so it takes the Overview's size and
+its pane's back when it returns; one that leaves the alternate screen while
+shown goes back to its pane's size at once rather than printing at the
+Overview's. The footer under it is two rows high before the prompt has been
+read, so its arrival does not resize the terminal a second time.
+
+**Buttons read the screen sparingly.** The menu under a waiting row is read
+from the screen as text, which walks the session's whole history on the
+render thread, so it is read again only when the terminal has printed since,
+and at most every 300 ms while it prints. The Overview repaints itself twice
+a second while open, so the times on the rows move when nothing else
+redraws the window.
 
 **The rail thins.** While the Overview is open the rail lists the projects
 with something going on - at work, waiting, failed, or with a result nobody
