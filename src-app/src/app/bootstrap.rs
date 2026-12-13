@@ -1226,10 +1226,9 @@ impl SplitlaneApp {
             broadcast_picker_error: None,
             broadcast_picker_focus: cx.focus_handle(),
             // Attention Queue + Launch Pad closed.
-            attention_queue_open: false,
-            attention_queue_selected: 0,
-            attention_queue_focus: cx.focus_handle(),
-            attention_queue_scroll: gpui::ScrollHandle::new(),
+            overview: None,
+            overview_focus: cx.focus_handle(),
+            overview_scroll: gpui::ScrollHandle::new(),
             pending_exit: None,
             pending_exit_offers_keep: false,
             // Word the last run left on its way out without a question; said

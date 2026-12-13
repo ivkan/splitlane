@@ -282,10 +282,12 @@ they typed. Activity and notifications come to the person, so there only the
 group's name appears - a notification's summary and body are the only fields
 any of the three platforms is handed that vary per notification, and both are
 fixed words around the group's name. The label says `private`, because without
-it Activity would be hiding names for no visible reason. In Activity the
-group's sessions fold into **one row** where its highest session would stand;
-the chip and the section headings still count sessions, from the rows before
-folding, so the numbers above the list do not change with privacy.
+it the Overview would be hiding names for no visible reason. In the Overview
+each of the group's sessions keeps its own row, named `a session in ‹group›`
+with no project mark and no text; the name comes back on the row the person
+selects, because selecting it is looking for it. The `opened by` tag goes with
+the name: the opener is in the same project. The counts are of sessions, so
+they do not change with privacy.
 
 **A folded group says what is under it**, by the folded project's contract:
 `failed`, `waiting`, `running`, unread `finished`, one word per session, its
@@ -1575,9 +1577,11 @@ matched would offer it to somebody typing `api` to go to `api`, as the
 first row whenever `api` is not in a pane, and Enter would take the session
 back.
 
-In `Activity` the asking session's row says `‹project› · asks for ‹name›`
-where the branch would be, and the row of a session another opened says
-`‹project› · opened by ‹name›`. A notification that an opened session is
+In the Overview the row of a session another opened carries an
+`opened by ‹name›` tag where it stands on its own - in Needs you or Finished,
+or when its opener is not shown - and its opener's row carries it otherwise.
+The Activity list also said `asks for ‹name›` on a session waiting on a
+person's leave; the Overview does not say it yet. A notification that an opened session is
 waiting or has failed ends with `Opened by ‹name› in ‹project›.`, and the
 first one about a waiting session adds `‹name› can't answer for you.`,
 once per opener while the app runs: it explains why the person is being

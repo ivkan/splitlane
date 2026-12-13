@@ -1412,6 +1412,11 @@ and "now" is the safe side: a session is never taken off a list early.
 
 ## `Thread::finished_unseen`, the Activity chip, and the popover
 
+The popover this section describes was replaced by the Overview (see
+"The Overview" below). The chip, the mark and its two levels are as written
+here; what is said about the popover's title, sections and empty state is the
+reasoning it was built on, kept because the Overview inherits it.
+
 **`Thread::finished_unseen` is the read/unread axis, and it is not a sixth
 status word.** The five status words all answer *what is this session doing*.
 Whether **you** have looked since a run ended is a different property: it is
@@ -1685,6 +1690,53 @@ design is built on. And **the other sections clear by being read or by the
 session moving on**, while `running` clears only when the work ends, which would
 turn the popover from "what wants me, and what happened while I was out" into a
 dashboard held open. The rail is already the list of everything.
+
+## The Overview
+
+The Overview is one queue of every session in every project, and it took the
+Activity popover's place: `⌘⇧K` and the chip open it. Its order and its
+groups are a pure function (`app/overview/model.rs`) of plain facts read
+from live state (`app/overview/facts.rs`); the rules below are the ones that
+are not visible in that code.
+
+**It takes the whole main area.** No pane is drawn while it is open, the way
+none is drawn under Settings. That is what lets its right side be the only
+place the selected session is drawn. Anything that shows a project's panes -
+a rail click, `Open in pane`, `⌥⇥`, a notification - leaves it
+(`activate_workspace_at` and `go_to_stop` close it), and opening Settings
+closes it, so closing Settings lands on the panes with the keyboard rather
+than on an Overview nobody focused.
+
+**Each session is read through one door.** A session reports through its
+surface record's status or through a hook session bound to a pane, and the
+facts take each through exactly one: a pane session whose terminal belongs
+to an agent session's record lends that record its earlier wait time and
+nothing else. Counting both would draw one session twice.
+
+**The selected row does not move.** A person who answered a question and is
+typing a follow-up must not have the row slide into another section under
+them. The row stays where it was selected until another is; the counts in
+the headings follow the real state at once, so `NEEDS YOU · 3` over four
+rows is intended.
+
+**Opening lowers, selecting reads.** Opening the Overview lowers every fresh
+mark, as opening the popover did - the list has been seen, so the chip stops
+calling. Selecting a finished session clears its mark: the right side shows
+its screen, which is reading it. Going down the queue with `↓` therefore
+reads what it passes, and that is the cost of a right side that always shows
+the selected session.
+
+**The right side is the screen as text, read sparingly.** Reading walks the
+session's whole history on the render thread, so it is read again only when
+the terminal has printed since, and at most every 300 ms while it prints.
+The Overview repaints itself twice a second while open, so the screen and
+the times on the rows move when nothing else redraws the window.
+
+**The rail thins.** While the Overview is open the rail lists the projects
+with something going on - at work, waiting, failed, or with a result nobody
+has read - each with one dot for the most pressing; the rest fold behind
+`N quiet projects · Show all`. A project in the filter is kept by its id, so
+closing a project above it does not move the filter to its neighbour.
 
 ## Running sessions in Activity, and the rail's `Active only`
 

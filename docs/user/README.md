@@ -42,4 +42,4 @@ repository, so you edit a page by editing its file here.
 - [Design decisions](../internals/design-decisions.md): the rules behind panes,
   the rail, focus and menus, and why each one exists.
 - [Agent state and the rail](../internals/agent-state-and-the-rail.md): how an
-  agent's status is detected, and how notifications and the Activity chip use it.
+  agent's status is detected, and how notifications, the title bar's chip and the Overview use it.

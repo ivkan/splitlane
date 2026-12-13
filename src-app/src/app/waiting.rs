@@ -236,6 +236,9 @@ impl SplitlaneApp {
         if let Some(ws_idx) = stop_ws_idx(&stop) {
             self.reveal_project_group(ws_idx, cx);
         }
+        // The stop is shown in its pane, and the panes and the Overview take
+        // the same area.
+        self.overview = None;
         match stop {
             WaitingStop::Surface(target) => {
                 let AgentsTarget::Thread { ws_idx, .. } = target else {
@@ -358,7 +361,7 @@ impl ChipState {
 
 /// What the chip says when agents are open and none of them is failed,
 /// waiting or running: the name of the surface it opens.
-pub(crate) const EMPTY_CHIP_LABEL: &str = "Activity";
+pub(crate) const EMPTY_CHIP_LABEL: &str = "Overview";
 
 /// The chip, in one function, given how many pixels its text may take.
 ///
@@ -443,76 +446,6 @@ pub(crate) fn fit_chip_parts(
 /// words at an ordinary window size and gives way well before the path does.
 pub(crate) fn chip_room(width: f32, rail: f32) -> f32 {
     ((width - rail) / 3.).max(0.)
-}
-
-/// The popover's subtitle: a summary of the halves that exist rather than a
-/// count of one.
-///
-/// It replaced `3 of 5 agent sessions`, which answered a question the popover
-/// had stopped asking - the surface is named `Activity` now and holds three
-/// kinds of thing, so its subtitle has to say how much of each.
-pub(crate) fn activity_summary(counts: ActivityCounts) -> Option<String> {
-    let mut parts = Vec::new();
-    if counts.failed > 0 {
-        parts.push(format!("{} failed", counts.failed));
-    }
-    if counts.waiting > 0 {
-        parts.push(format!("{} waiting", counts.waiting));
-    }
-    if counts.finished > 0 {
-        parts.push(format!("{} finished", counts.finished));
-    }
-    // Last, as its section is: work in progress is listed for finding, not
-    // for sorting out.
-    if counts.running > 0 {
-        parts.push(format!("{} running", counts.running));
-    }
-    // **Nothing at all when there is nothing to count**. It read
-    // `nothing waiting`; the empty body below now says what an empty Activity
-    // means, and one popover may not say it twice in two phrasings.
-    (!parts.is_empty()).then(|| parts.join(" \u{b7} "))
-}
-
-/// What an empty Activity says: the surface's name, then its membership rule.
-///
-/// **Stop denying and start defining** - and the argument is worth
-/// keeping because it is not the obvious one. Three absences cannot be denied
-/// in one clause, and denying them in three ("nothing failed, nobody waiting,
-/// everything collected") puts the reader in the position of auditing a list at
-/// the exact moment there is nothing to audit. An empty surface is the one
-/// place where naming what the surface *holds* is not redundant: anywhere else
-/// it would be instruction-manual noise, here it is the most useful thing on
-/// screen, and it is true of all three memberships by construction - because
-/// that list **is** the membership rule.
-///
-/// Three properties it was checked against. **No new term:** `failed`,
-/// `waiting` and `unread` are words this app already uses about sessions, and
-/// `Nothing in \u{2026}` is the grammar of the empty states already shipped, so the
-/// line joins a pattern instead of starting one. **True cold and true live:**
-/// the state is reached both by watching the last row clear and by opening the
-/// surface with nothing in it, and a moment-flavoured line ("that was the last
-/// one") is right in the first case and false in the second. And it is **the
-/// rarest line on screen**, read by somebody who is by definition not in a
-/// hurry - the one moment a surface can afford a sentence about itself.
-///
-/// It replaced `No agent is waiting for you`, which did not lie - no agent was
-/// waiting - but answered about one of three memberships, in a surface the
-/// reader opens to check all three, in the app's most authoritative voice.
-pub(crate) const EMPTY_ACTIVITY_TITLE: &str = "Nothing in Activity";
-/// The same empty state while commands run in shells: Activity has nothing,
-/// but something is at work, and the Running sheet's line under it says what.
-pub(crate) const EMPTY_ACTIVITY_TITLE_COMMANDS: &str = "No agents need you";
-/// The rule line under [`EMPTY_ACTIVITY_TITLE`].
-pub(crate) const EMPTY_ACTIVITY_RULE: &str =
-    "Failed, waiting, unread and running sessions appear here.";
-
-/// The failed section's own heading, above the waiting one.
-pub(crate) fn failed_section_label(count: usize) -> String {
-    if count == 1 {
-        "1 run failed".to_string()
-    } else {
-        format!("{count} runs failed")
-    }
 }
 
 /// The pill's fill and border, keyed by rung.
@@ -655,7 +588,7 @@ pub(crate) fn chip_tooltip(chip: &ChipState) -> &'static str {
         Some(ChipPart::Failed(_)) => "See which runs failed",
         Some(ChipPart::Waiting(_)) => "See which sessions are waiting for you",
         Some(ChipPart::Running(_)) => "See which sessions are running",
-        None => "Open Activity",
+        None => "Open the Overview",
     }
 }
 
@@ -670,46 +603,9 @@ pub(crate) fn chip_hovers(rung: ChipRung) -> bool {
     rung == ChipRung::Neutral
 }
 
-/// The waiting section's own heading, which is always true where it stands.
-pub(crate) fn waiting_section_label(count: usize) -> String {
-    format!("{count} waiting for you")
-}
-
-/// The line under both sections, naming what the cycling chord does - and it
-/// **follows the sections**, which is the chip's rule (on screen only when
-/// the popover has something to say) stated once more. `each is answered in
-/// its own terminal` promises questions to answer; with nothing waiting there
-/// are none, and what `⌥⇥` cycles is results to read. Same reason
-/// `Waiting for you` came off the title.
-///
-/// `chord` is the chord that is really bound, because a hint naming one the
-/// user has rebound is worse than no hint at all.
-pub(crate) fn cycle_hint(chord: Option<&str>, has_waiting: bool) -> String {
-    // **The chord walks only the waiting ones** - `handle_jump_next_waiting` is
-    // `waiting_stops` and nothing else. With nothing waiting it reaches
-    // nothing, so naming it here would be the footer promising a key that goes
-    // nowhere. That was already false for a finished-only popover before the
-    // scale's rebuild - ⌥⇥ has never visited a finished row - and the rebuild's
-    // third section would have made it false twice over. The sentence keeps the half that is
-    // true.
-    if !has_waiting {
-        return "opening one marks it read".to_string();
-    }
-    match chord {
-        Some(chord) => format!("{chord} cycles them · each is answered in its own terminal"),
-        // With no chord bound there is nothing to cycle them *with*, so the
-        // sentence states the half that is still true rather than naming a key
-        // that does not exist.
-        None => "cycling them is unassigned · each is answered in its own terminal".to_string(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{
-        ActivityCounts, ChipPart, ChipRung, activity_summary, chip_state, cycle_hint,
-        failed_section_label, fit_chip_parts, waiting_section_label,
-    };
+    use super::{ActivityCounts, ChipPart, ChipRung, chip_state, fit_chip_parts};
 
     fn counts(
         failed: usize,
@@ -735,26 +631,6 @@ mod tests {
     /// Wide enough for every part in words.
     const WIDE: f32 = 10_000.;
 
-    /// The footer follows the sections, for the same reason `Waiting for you`
-    /// came off the title: with nothing waiting, promising things to answer is
-    /// a lie, and what the chord cycles is results to read.
-    #[test]
-    fn the_footer_names_the_chord_only_where_the_chord_goes() {
-        assert_eq!(
-            cycle_hint(Some("⌥⇥"), true),
-            "⌥⇥ cycles them · each is answered in its own terminal"
-        );
-        // **The chord walks only the waiting ones**, so with nothing waiting it
-        // reaches nothing and the footer may not say it cycles anything. It
-        // said exactly that until now, over a popover of finished rows the
-        // chord has never visited.
-        assert_eq!(cycle_hint(Some("⌥⇥"), false), "opening one marks it read");
-        assert!(!cycle_hint(Some("⌥⇥"), false).contains("cycles"));
-        // Unbound: the half that is still true survives, and no key is named.
-        assert!(!cycle_hint(None, true).contains("⇥"));
-        assert!(cycle_hint(None, true).starts_with("cycling them is unassigned"));
-    }
-
     /// No agent session open, no chip - whatever else is counted.
     #[test]
     fn the_chip_is_there_exactly_while_an_agent_session_is_open() {
@@ -766,7 +642,7 @@ mod tests {
         // a neutral pill.
         let idle = chip_state(counts(0, 0, 0, 0), WIDE).expect("agents are open");
         assert!(idle.parts.is_empty());
-        assert_eq!(idle.label(), "Activity");
+        assert_eq!(idle.label(), "Overview");
         assert_eq!(idle.rung, ChipRung::Neutral);
     }
 
@@ -824,36 +700,5 @@ mod tests {
         );
         let short = chip_state(with_running(counts(1, 2, 0, 0), 3), 0.).expect("open");
         assert_eq!(short.label(), "1 \u{b7} 2");
-    }
-
-    #[test]
-    fn the_summary_names_only_the_halves_that_exist() {
-        // **Nothing, not "nothing waiting"**: the empty body says
-        // what an empty Activity means, and one popover may not say it twice in
-        // two phrasings.
-        assert_eq!(activity_summary(counts(0, 0, 0, 0)), None);
-        assert_eq!(
-            activity_summary(counts(0, 2, 0, 0)).as_deref(),
-            Some("2 waiting")
-        );
-        assert_eq!(
-            activity_summary(counts(0, 0, 3, 0)).as_deref(),
-            Some("3 finished")
-        );
-        assert_eq!(
-            activity_summary(counts(0, 2, 3, 0)).as_deref(),
-            Some("2 waiting \u{b7} 3 finished")
-        );
-        assert_eq!(
-            activity_summary(counts(1, 2, 3, 0)).as_deref(),
-            Some("1 failed \u{b7} 2 waiting \u{b7} 3 finished")
-        );
-        assert_eq!(
-            activity_summary(with_running(counts(0, 2, 0, 0), 4)).as_deref(),
-            Some("2 waiting \u{b7} 4 running")
-        );
-        assert_eq!(waiting_section_label(1), "1 waiting for you");
-        assert_eq!(failed_section_label(1), "1 run failed");
-        assert_eq!(failed_section_label(2), "2 runs failed");
     }
 }

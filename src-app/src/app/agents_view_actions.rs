@@ -99,9 +99,10 @@ impl SplitlaneApp {
     ///
     /// It used to also ask whether a parked surface or the diff had taken the
     /// whole area instead. Nothing can: every surface is a pane's content now,
-    /// so the only thing that replaces the panes is Settings.
+    /// so the only things that replace the panes are Settings and the
+    /// Overview, which takes the main area while it is open.
     pub(crate) fn panes_surface_visible(&self) -> bool {
-        self.settings_section.is_none()
+        self.settings_section.is_none() && self.overview.is_none()
     }
 
     /// Open the Skills browser (~/.claude/skills, ~/.codex/skills,

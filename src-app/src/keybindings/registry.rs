@@ -545,8 +545,8 @@ pub(super) const ACTIONS: &[ActionMeta] = &[
     ActionMeta {
         name: "open_attention_queue",
         factory: || Box::new(crate::OpenAttentionQueue),
-        context: "Terminal",
-        description: "Attention queue",
+        context: "",
+        description: "Overview",
     },
     ActionMeta {
         name: "toggle_active_only",
