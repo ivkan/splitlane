@@ -1776,6 +1776,32 @@ and at most every 300 ms while it prints. The Overview repaints itself twice
 a second while open, so the times on the rows move when nothing else
 redraws the window.
 
+**A shell is in the queue only while it runs a command.** It is a quiet row
+of Working that says what it runs, `$ pnpm dev` - the oldest command under it, since a
+build script's compiler comes and goes - and how long it has run, read from
+the same census as the rail's `Active only`. At its prompt a shell needs
+nobody and is left out, Idle included: a section that listed every open
+shell would bury the agents in it.
+
+**A coordinator's side lists its sessions, not its branch.** The question a
+selected coordinator raises is how its work stands, and its sessions mostly
+run on branches of their own, so the branch under it says little. Each of
+its sessions is a line with its state and its time, and a click selects it.
+In a group that keeps names private they are `a session`: selecting the
+coordinator names it, not the sessions under it.
+
+**Hovering a row glances at it without selecting it.** Selecting reads a
+finished result and moves the right side, so a look that should change
+neither is the row's last lines drawn under it while the pointer is on it:
+the last three lines of its screen with something on them, verbatim, in the
+terminal's font and with no frame, so they read as the session's output and
+not as one more control. A waiting row shows its whole question and the
+choices its menu ends with instead. Keyboard selection shows the same lines
+under a quiet row; the selected row of Needs you has its buttons there
+instead. The screen is read again only when it has printed since, and at
+most every 300 ms, for the same reason as the buttons. A row that may not
+name its session shows none.
+
 **The rail thins.** While the Overview is open the rail lists the projects
 with something going on - at work, waiting, failed, or with a result nobody
 has read - each with one dot for the most pressing; the rest fold behind

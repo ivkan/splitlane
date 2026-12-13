@@ -58,6 +58,19 @@ pub(crate) struct OverviewState {
     /// Repaints while the Overview is open; dropped with it.
     _ticker: Option<gpui::Task<()>>,
     snapshot: Option<Snapshot>,
+    /// The row the pointer is on.
+    pub(crate) hovered: Option<SessionKey>,
+    peek: Option<Peek>,
+}
+
+/// The last lines under one row, and the output they were read at.
+struct Peek {
+    key: SessionKey,
+    terminal: gpui::EntityId,
+    generation: u64,
+    question: bool,
+    read_at: std::time::Instant,
+    lines: Vec<SharedString>,
 }
 
 /// The filter as chosen: [`OverviewFilter`] with a project named by its id.
@@ -297,6 +310,82 @@ impl SplitlaneApp {
                 None
             }
         }
+    }
+
+    /// The last lines under the row the pointer is on, or under the
+    /// selected one: re-read only when its terminal has printed since, and
+    /// at most every [`SNAPSHOT_EVERY`] while it prints.
+    fn overview_peek(
+        &mut self,
+        key: SessionKey,
+        question: bool,
+        cx: &Context<Self>,
+    ) -> Vec<SharedString> {
+        let Some(terminal) = self.overview_terminal(key, cx) else {
+            if let Some(state) = self.overview.as_mut() {
+                state.peek = None;
+            }
+            return Vec::new();
+        };
+        let id = terminal.entity_id();
+        let generation = terminal.read(cx).terminal.output_generation;
+        if let Some(peek) = self.overview.as_ref().and_then(|s| s.peek.as_ref())
+            && peek.key == key
+            && peek.terminal == id
+            && peek.question == question
+            && (peek.generation == generation || peek.read_at.elapsed() < SNAPSHOT_EVERY)
+        {
+            return peek.lines.clone();
+        }
+        let text = terminal
+            .read(cx)
+            .terminal
+            .extract_text()
+            .unwrap_or_default();
+        let lines = peek_lines(&text, question);
+        if let Some(state) = self.overview.as_mut() {
+            state.peek = Some(Peek {
+                key,
+                terminal: id,
+                generation,
+                question,
+                read_at: std::time::Instant::now(),
+                lines: lines.clone(),
+            });
+        }
+        lines
+    }
+
+    /// Which row gets its last lines under it: the one the pointer is on,
+    /// else the selected one - except a selected row of Needs you, which
+    /// has its buttons there. A waiting row shows its question's choices.
+    fn refresh_overview_peek(&mut self, queue: &OverviewQueue, cx: &Context<Self>) {
+        let Some(state) = self.overview.as_ref() else {
+            return;
+        };
+        let selected = state.selected;
+        let in_needs_you = |key| queue.needs_you.iter().find(|row| row.key == key);
+        let target = state
+            .hovered
+            .or(selected)
+            .filter(|key| !(Some(*key) == selected && in_needs_you(*key).is_some()));
+        let Some(key) = target else {
+            if let Some(state) = self.overview.as_mut() {
+                state.peek = None;
+            }
+            return;
+        };
+        let question = in_needs_you(key).is_some_and(|row| row.state == FactState::Waiting);
+        self.overview_peek(key, question, cx);
+    }
+
+    /// The last lines read for this row, when it is the one that shows them.
+    fn overview_peek_of(&self, key: SessionKey) -> Option<Vec<SharedString>> {
+        self.overview
+            .as_ref()
+            .and_then(|state| state.peek.as_ref())
+            .filter(|peek| peek.key == key)
+            .map(|peek| peek.lines.clone())
     }
 
     /// The terminal a session runs in, on screen or not.
@@ -570,6 +659,95 @@ impl SplitlaneApp {
     }
 }
 
+/// How many of a session's last lines are drawn under its row.
+const PEEK_LINES: usize = 3;
+
+/// The last `n` lines with something on them, for a glance at a session
+/// from its row: blank lines tell a glance nothing.
+fn last_written_lines(text: &str, n: usize) -> Vec<SharedString> {
+    let mut lines: Vec<SharedString> = text
+        .lines()
+        .rev()
+        .filter(|line| !line.trim().is_empty())
+        .take(n)
+        .map(|line| SharedString::from(line.trim_end().to_string()))
+        .collect();
+    lines.reverse();
+    lines
+}
+
+/// Keeps which row the pointer is on, for the lines under it.
+fn overview_hover(
+    key: SessionKey,
+    cx: &mut Context<SplitlaneApp>,
+) -> impl Fn(&bool, &mut Window, &mut gpui::App) + 'static {
+    cx.listener(move |this, hovered: &bool, _, cx| {
+        let Some(state) = this.overview.as_mut() else {
+            return;
+        };
+        if *hovered {
+            state.hovered = Some(key);
+        } else if state.hovered == Some(key) {
+            state.hovered = None;
+        } else {
+            return;
+        }
+        cx.notify();
+    })
+}
+
+/// A row's last lines, under it: verbatim, in the terminal's font, with no
+/// frame of their own, so they read as the session's output and not as
+/// another control. A waiting row's whole question comes first, wrapped.
+fn peek_block(
+    question: Option<String>,
+    lines: Vec<SharedString>,
+    ui: crate::theme::UiColors,
+) -> AnyElement {
+    div()
+        .flex()
+        .flex_col()
+        .pl(tok::overview::BELOW_INDENT)
+        .pr(tok::space::LG)
+        .pb(tok::space::SM)
+        .when_some(question, |block, question| {
+            block.child(
+                div()
+                    .pb(tok::space::XS)
+                    .text_size(tok::text::ROW)
+                    .text_color(ui.text_body)
+                    .child(question),
+            )
+        })
+        .children(lines.into_iter().map(|line| {
+            div()
+                .whitespace_nowrap()
+                .truncate()
+                .font_family(tok::font::MONO)
+                .text_size(tok::mono::INLINE)
+                .text_color(ui.text_tertiary)
+                .child(line)
+        }))
+        .into_any_element()
+}
+
+/// What goes under a row: for a waiting session, the choices its question
+/// ends with when its screen ends with them; otherwise the screen's last
+/// lines with something on them.
+fn peek_lines(text: &str, question: bool) -> Vec<SharedString> {
+    if question
+        && let Some(menu) = menu_at_bottom(&last_lines(text, SNAPSHOT_LINES))
+            .filter(|menu| !menu.choices.is_empty())
+    {
+        return menu
+            .choices
+            .iter()
+            .map(|choice| SharedString::from(format!("{}  {}", choice.digit, choice.label)))
+            .collect();
+    }
+    last_written_lines(text, PEEK_LINES)
+}
+
 /// The last `n` lines of a screen read, with the blank lines under the
 /// cursor dropped: a screen is mostly empty below its prompt.
 fn last_lines(text: &str, n: usize) -> Vec<SharedString> {
@@ -738,6 +916,7 @@ impl SplitlaneApp {
         let _ = window;
         let ui = crate::theme::ui_colors();
         let queue = self.overview_queue_now(cx);
+        self.refresh_overview_peek(&queue, cx);
         let menu = self
             .overview
             .as_ref()
@@ -1218,7 +1397,15 @@ impl SplitlaneApp {
                     this.overview_select(key, cx);
                 }
             }));
+        let question = row
+            .text
+            .clone()
+            .filter(|text| row.state == FactState::Waiting && text != "waiting for input");
+        let peek = self
+            .overview_peek_of(key)
+            .map(|lines| peek_block(question, lines, ui));
         div()
+            .id(key_id("overview-row-box", key))
             .flex()
             .flex_col()
             .rounded(tok::radius::PANEL_INNER)
@@ -1226,8 +1413,10 @@ impl SplitlaneApp {
             .when(is_selected && in_block, |row| {
                 row.border_1().border_color(ui.border)
             })
+            .on_hover(overview_hover(key, cx))
             .child(line)
             .children(below)
+            .children(peek)
             .into_any_element()
     }
 
@@ -1331,7 +1520,7 @@ impl SplitlaneApp {
                     cx.notify();
                 }))
         });
-        div()
+        let line = div()
             .id(key_id("overview-quiet", key))
             .flex()
             .items_center()
@@ -1370,7 +1559,15 @@ impl SplitlaneApp {
                     .font_family(tok::font::MONO)
                     .text_size(tok::mono::INLINE)
                     .text_color(ui.muted)
-                    .child(div().min_w_0().truncate().children(summary))
+                    // A group's counts, or what a shell runs.
+                    .child(div().min_w_0().truncate().children(summary.or_else(|| {
+                        // A shell says what it runs as it was typed.
+                        row.text.clone().map(
+                            |text| {
+                                if row.shell { format!("$ {text}") } else { text }
+                            },
+                        )
+                    })))
                     .children(chevron),
             )
             .when(lead_waits, |el| {
@@ -1403,7 +1600,18 @@ impl SplitlaneApp {
                 } else {
                     this.overview_select(key, cx);
                 }
-            }))
+            }));
+        let peek = self
+            .overview_peek_of(key)
+            .map(|lines| peek_block(None, lines, ui));
+        div()
+            .id(key_id("overview-quiet-box", key))
+            .flex()
+            .flex_col()
+            .rounded(tok::radius::PANEL_INNER)
+            .on_hover(overview_hover(key, cx))
+            .child(line)
+            .children(peek)
             .into_any_element()
     }
 
@@ -1440,7 +1648,7 @@ impl SplitlaneApp {
         } else {
             ui.subtle.opacity(0.0)
         };
-        div()
+        let line = div()
             .id(key_id("overview-member", key))
             .flex()
             .items_center()
@@ -1494,6 +1702,85 @@ impl SplitlaneApp {
                 } else {
                     this.overview_select(key, cx);
                 }
+            }));
+        let peek = self
+            .overview_peek_of(key)
+            .map(|lines| peek_block(None, lines, ui));
+        div()
+            .id(key_id("overview-member-box", key))
+            .flex()
+            .flex_col()
+            .rounded(tok::radius::PANEL_INNER)
+            .on_hover(overview_hover(key, cx))
+            .child(line)
+            .children(peek)
+            .into_any_element()
+    }
+
+    /// One session a selected coordinator opened, on its side: its state,
+    /// and a click selects it.
+    fn overview_detail_member(
+        &self,
+        member: &model::SessionFact,
+        private: bool,
+        ui: crate::theme::UiColors,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let key = member.key;
+        // A group that keeps names private shows the coordinator because it
+        // is selected; the sessions it opened are not.
+        let name = if private {
+            "a session".to_string()
+        } else {
+            member.name.clone()
+        };
+        let word = match member.state {
+            FactState::Waiting | FactState::Failed => {
+                model::time_label(Section::NeedsYou, member.state, member.state_secs)
+                    .unwrap_or_else(|| state_word(member.state).to_string())
+            }
+            FactState::Idle if member.unread_secs.is_some() => "done".to_string(),
+            state => model::time_label(Section::Working, state, member.state_secs)
+                .map(|span| format!("{} {span}", state_word(state)))
+                .unwrap_or_else(|| state_word(state).to_string()),
+        };
+        let tone = match member.state {
+            FactState::Waiting => ui.attention,
+            FactState::Failed => ui.agent_error,
+            _ => ui.muted,
+        };
+        div()
+            .id(key_id("overview-detail-member", key))
+            .h(tok::row::CAPTION)
+            .flex()
+            .items_center()
+            .gap(tok::space::SM)
+            .child(state_dot(
+                key_id("overview-detail-member-dot", key),
+                member.state,
+                member.unread_secs.is_some(),
+                ui,
+            ))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(tok::text::ROW)
+                    .text_color(ui.text_body)
+                    .child(name),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .font_family(tok::font::MONO)
+                    .text_size(tok::mono::ROW)
+                    .text_color(tone)
+                    .child(word),
+            )
+            .cursor_pointer()
+            .hover(|style| style.bg(ui.subtle))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.overview_select(key, cx);
             }))
             .into_any_element()
     }
@@ -1507,6 +1794,20 @@ impl SplitlaneApp {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let (facts, _) = self.overview_facts(cx);
+        // The sessions it opened, in the order it opened them, for a
+        // coordinator: where its work stands is what its side says instead
+        // of a branch.
+        let mut members: Vec<model::SessionFact> = match key {
+            SessionKey::Surface(id) => facts
+                .iter()
+                .filter(|fact| {
+                    fact.key != key && fact.opened_by.as_ref().is_some_and(|by| by.id == id)
+                })
+                .cloned()
+                .collect(),
+            SessionKey::Pane(_) => Vec::new(),
+        };
+        members.sort_by_key(|member| member.rail_rank);
         let fact = facts.into_iter().find(|fact| fact.key == key)?;
         let ws = self.workspaces.get(fact.ws_idx)?;
         let project = ws.title.clone();
@@ -1680,9 +1981,15 @@ impl SplitlaneApp {
         if let Some(asked) = asked {
             facts.push(("YOU ASKED", asked, false));
         }
-        if let Some(branch) = branch {
+        if members.is_empty()
+            && let Some(branch) = branch
+        {
             facts.push(("BRANCH", branch, true));
         }
+        let member_rows: Vec<AnyElement> = members
+            .iter()
+            .map(|member| self.overview_detail_member(member, private, ui, cx))
+            .collect();
         // Labels in one column and values in another, rather than a row per
         // fact: a value truncated inside a row inside a column was given no
         // width and drew only its ellipsis.
@@ -1690,7 +1997,7 @@ impl SplitlaneApp {
         // read in the background, and a footer that grew when it arrived
         // would resize the live terminal above it a second time.
         let footer = {
-            let labels = facts.iter().map(|(label, _, _)| {
+            let label = |label: &'static str| {
                 div()
                     .h(tok::row::CAPTION)
                     .flex()
@@ -1698,23 +2005,42 @@ impl SplitlaneApp {
                     .font_family(tok::font::MONO)
                     .text_size(tok::mono::LABEL)
                     .text_color(ui.text_tertiary)
-                    .child(*label)
-            });
-            let values = facts.iter().map(|(_, value, mono)| {
-                let text = div()
-                    .h(tok::row::CAPTION)
-                    .flex()
-                    .items_center()
-                    .truncate()
-                    .child(value.clone());
-                if *mono {
-                    text.font_family(tok::font::MONO)
-                        .text_size(tok::mono::INLINE)
-                        .text_color(ui.text_secondary)
+                    .child(label)
+                    .into_any_element()
+            };
+            let mut labels: Vec<AnyElement> =
+                facts.iter().map(|(name, _, _)| label(name)).collect();
+            let mut values: Vec<AnyElement> = facts
+                .iter()
+                .map(|(_, value, mono)| {
+                    let text = div()
+                        .h(tok::row::CAPTION)
+                        .flex()
+                        .items_center()
+                        .truncate()
+                        .child(value.clone());
+                    if *mono {
+                        text.font_family(tok::font::MONO)
+                            .text_size(tok::mono::INLINE)
+                            .text_color(ui.text_secondary)
+                            .into_any_element()
+                    } else {
+                        text.text_size(tok::text::ROW)
+                            .text_color(ui.text_body)
+                            .into_any_element()
+                    }
+                })
+                .collect();
+            // One label beside the first of the sessions; the rows under it
+            // keep the label column's rhythm.
+            for (at, row) in member_rows.into_iter().enumerate() {
+                labels.push(if at == 0 {
+                    label("SESSIONS")
                 } else {
-                    text.text_size(tok::text::ROW).text_color(ui.text_body)
-                }
-            });
+                    div().h(tok::row::CAPTION).into_any_element()
+                });
+                values.push(row);
+            }
             div()
                 .flex_none()
                 .flex()
@@ -1769,6 +2095,31 @@ mod tests {
         assert_eq!(project_mark("immerss-ai"), "ia");
         assert_eq!(project_mark("Spec Flow"), "sf");
         assert_eq!(project_mark("x"), "x");
+    }
+
+    #[test]
+    fn a_glance_skips_blank_lines() {
+        let lines = last_written_lines("a\nb\n\n  \nc  \n\n", 2);
+        let lines: Vec<&str> = lines.iter().map(|line| line.as_ref()).collect();
+        assert_eq!(lines, ["b", "c"]);
+        assert!(last_written_lines("\n \n", 3).is_empty());
+    }
+
+    #[test]
+    fn a_waiting_row_shows_its_choices_and_any_other_row_its_last_lines() {
+        let screen = "Bash command\n\n Do you want to proceed?\n \u{276f} 1. Yes\n   2. No\n\n esc to cancel\n";
+        let choices = peek_lines(screen, true);
+        let choices: Vec<&str> = choices.iter().map(|line| line.as_ref()).collect();
+        assert_eq!(choices, ["1  Yes", "2  No"]);
+        let tail = peek_lines(screen, false);
+        let tail: Vec<&str> = tail.iter().map(|line| line.as_ref()).collect();
+        assert_eq!(tail, [" \u{276f} 1. Yes", "   2. No", " esc to cancel"]);
+        let quiet = peek_lines("cargo build\n   Compiling app\n", true);
+        assert_eq!(
+            quiet.len(),
+            2,
+            "a question with no menu on screen shows the last lines"
+        );
     }
 
     #[test]
