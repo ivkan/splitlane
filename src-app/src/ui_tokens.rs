@@ -317,6 +317,9 @@ pub mod overview {
     pub const DETAIL: Pixels = px(640.);
     /// The filter's menu: room for a group's name beside `names private`.
     pub const FILTER_MENU: Pixels = px(248.);
+    /// Where what is under a selected row starts: past its dot and mark,
+    /// under its name.
+    pub const BELOW_INDENT: Pixels = px(58.);
     /// The column the labels under the selected session sit in.
     pub const FACT_LABEL: Pixels = px(72.);
     /// How much of the waiting colour tints the Needs you block. The light

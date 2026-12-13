@@ -17,6 +17,7 @@ use gpui::{
 };
 
 use crate::SplitlaneApp;
+use crate::app::overview::answer::{Menu, menu_at_bottom};
 use crate::app::overview::model::{
     self, Bracket, CoordinatorGroup, Entry, FactState, HeldPlace, OverviewFilter, OverviewQueue,
     Row, RowName, Section, SessionKey,
@@ -244,6 +245,22 @@ impl SplitlaneApp {
                 self.overview_select(target, cx);
                 self.overview_scroll.scroll_to_item(next);
             }
+            digit if digit.len() == 1 && digit.chars().all(|c| ('1'..='9').contains(&c)) => {
+                // Digits go to the selected session only while the queue has
+                // the keyboard, not while the filter's menu is down.
+                let Some(key) = self
+                    .overview
+                    .as_ref()
+                    .filter(|state| !state.filter_open)
+                    .and_then(|state| state.selected)
+                else {
+                    return;
+                };
+                let digit = digit.chars().next().unwrap_or('0');
+                if !self.overview_answer(key, digit, window, cx) {
+                    return;
+                }
+            }
             "enter" => {
                 if let Some(key) = self.overview.as_ref().and_then(|state| state.selected) {
                     self.overview_open_in_pane(key, window, cx);
@@ -337,6 +354,171 @@ impl SplitlaneApp {
             .and_then(crate::agent_launcher::TerminalAgent::interrupt_key)
     }
 
+    /// The Claude Code session behind a key, while it waits for an answer.
+    fn waiting_claude(&self, key: SessionKey) -> Option<u64> {
+        let SessionKey::Surface(thread_id) = key else {
+            return None;
+        };
+        let thread = self.thread_by_id(thread_id)?;
+        (thread.status == crate::project::ThreadStatus::WaitingForInput
+            && thread.terminal_agent == Some(crate::agent_launcher::TerminalAgent::ClaudeCode))
+        .then_some(thread_id)
+    }
+
+    /// The choices the selected session's question offers, read from the
+    /// bottom of its screen. Only Claude Code's menus are read: another
+    /// agent's question says `waiting for input` and is answered in its pane.
+    fn overview_menu(&mut self, key: SessionKey, cx: &Context<Self>) -> Option<Menu> {
+        self.waiting_claude(key)?;
+        let lines = self.overview_snapshot(key, cx);
+        menu_at_bottom(&lines).filter(|menu| !menu.choices.is_empty())
+    }
+
+    /// Press a digit in a waiting session, the way the phone presses it.
+    ///
+    /// Everything is checked again at the moment of the press, from a fresh
+    /// read of the screen rather than the one drawn: the session still
+    /// waits, the menu is still the last thing on it, and the digit is one
+    /// of its buttons - never the choice left to the terminal.
+    ///
+    /// A choice that leaves the agent waiting for what to do instead opens
+    /// the session in its pane, where that is typed.
+    fn overview_answer(
+        &mut self,
+        key: SessionKey,
+        digit: char,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(thread_id) = self.waiting_claude(key) else {
+            return false;
+        };
+        let Some(terminal) = self.terminal_of(thread_id, cx) else {
+            return false;
+        };
+        let text = terminal
+            .read(cx)
+            .terminal
+            .extract_text()
+            .unwrap_or_default();
+        let lines = last_lines(&text, SNAPSHOT_LINES);
+        let Some(choice) = menu_at_bottom(&lines).and_then(|menu| {
+            menu.choices
+                .into_iter()
+                .find(|choice| choice.digit == digit)
+        }) else {
+            return false;
+        };
+        if crate::app::ipc_handler::pane_takes_input(&terminal, cx).is_err() {
+            // Said here, so the caller does not say something else.
+            self.show_toast("The session has exited; nothing was sent", cx);
+            return true;
+        }
+        if let Err(error) = terminal.read(cx).send_keystroke(&digit.to_string()) {
+            log::warn!("overview: answer not sent: {error}");
+            return false;
+        }
+        if let Some(state) = self.overview.as_mut() {
+            state.snapshot = None;
+        }
+        if choice.then_type {
+            self.overview_open_in_pane(key, window, cx);
+        }
+        cx.notify();
+        true
+    }
+
+    /// What is under the selected row in Needs you: its question's choices,
+    /// or why it is still standing there.
+    fn overview_row_below(
+        &self,
+        row: &Row,
+        menu: Option<&Menu>,
+        ui: crate::theme::UiColors,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let area = || {
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(tok::space::MD)
+                .pl(tok::overview::BELOW_INDENT)
+                .pr(tok::space::LG)
+                .pb(tok::space::XL)
+        };
+        if !matches!(row.state, FactState::Waiting | FactState::Failed) {
+            // Held in place after its state moved on: say why it is still here.
+            let why = if matches!(row.state, FactState::Starting | FactState::Running) {
+                "Answered. The row moves on when you select another."
+            } else {
+                "Turn ended. The row moves on when you select another."
+            };
+            return Some(
+                area()
+                    .text_size(tok::text::CAPTION)
+                    .text_color(ui.text_tertiary)
+                    .child(why)
+                    .into_any_element(),
+            );
+        }
+        let menu = menu?;
+        let key = row.key;
+        let mut below = area();
+        for choice in &menu.choices {
+            let digit = choice.digit;
+            below = below.child(
+                div()
+                    .id(SharedString::from(format!("overview-choice-{digit}")))
+                    .flex()
+                    .items_center()
+                    .gap(tok::space::MD)
+                    .h(tok::row::SEARCH)
+                    .pl(tok::space::SM)
+                    .pr(tok::space::LG)
+                    .rounded(tok::radius::CONTROL)
+                    .border_1()
+                    .border_color(ui.border)
+                    .bg(ui.base)
+                    .text_size(tok::text::CONTROL)
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(ui.text)
+                    .cursor_pointer()
+                    .hover(|style| style.bg(ui.subtle))
+                    .child(
+                        div()
+                            .min_w(tok::space::SECTION)
+                            .px(tok::space::XS)
+                            .rounded(tok::radius::TAG)
+                            .bg(ui.tag_fill)
+                            .flex()
+                            .justify_center()
+                            .font_family(tok::font::MONO)
+                            .text_size(tok::mono::ROW)
+                            .text_color(ui.text_secondary)
+                            .child(digit.to_string()),
+                    )
+                    .child(choice.label.clone())
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        // The button was drawn from an earlier read; say so
+                        // when the question has moved on since.
+                        if !this.overview_answer(key, digit, window, cx) {
+                            this.show_toast("The question has changed; nothing was sent", cx);
+                        }
+                    })),
+            );
+        }
+        if let Some(kept) = kept_note(&menu.kept) {
+            below = below.child(
+                div()
+                    .text_size(tok::text::CAPTION)
+                    .text_color(ui.text_tertiary)
+                    .child(kept),
+            );
+        }
+        Some(below.into_any_element())
+    }
+
     /// Bring the selected session's prompts up to date, off the render
     /// thread. The right side draws what was read last until this returns.
     fn read_prompts_of(&self, thread_id: u64, cx: &mut Context<Self>) {
@@ -401,6 +583,17 @@ fn last_lines(text: &str, n: usize) -> Vec<SharedString> {
         .iter()
         .map(|line| SharedString::from(line.trim_end().to_string()))
         .collect()
+}
+
+/// The line beside the buttons that says which choice stays in the terminal.
+fn kept_note(kept: &[char]) -> Option<String> {
+    match kept {
+        [] => None,
+        [one] => Some(format!(
+            "Option {one}, which stops asking, stays in the terminal"
+        )),
+        _ => Some("The options that stop asking stay in the terminal".to_string()),
+    }
 }
 
 /// Two letters that tell a project from its neighbours on a row.
@@ -545,6 +738,11 @@ impl SplitlaneApp {
         let _ = window;
         let ui = crate::theme::ui_colors();
         let queue = self.overview_queue_now(cx);
+        let menu = self
+            .overview
+            .as_ref()
+            .and_then(|state| state.selected)
+            .and_then(|key| self.overview_menu(key, cx));
         let Some(state) = self.overview.as_ref() else {
             return div().into_any_element();
         };
@@ -571,8 +769,11 @@ impl SplitlaneApp {
                 .bg(wait_tint(ui))
                 .child(section_heading("NEEDS YOU", queue.counts.needs_you, ui));
             for row in &queue.needs_you {
+                let below = (selected == Some(row.key))
+                    .then(|| self.overview_row_below(row, menu.as_ref(), ui, cx))
+                    .flatten();
                 block =
-                    block.child(self.overview_row(row, Section::NeedsYou, selected, true, ui, cx));
+                    block.child(self.overview_row(row, Section::NeedsYou, selected, below, ui, cx));
             }
             list = list.child(block);
         }
@@ -585,7 +786,7 @@ impl SplitlaneApp {
                 .child(section_heading("FINISHED", queue.counts.finished, ui));
             for row in &queue.finished {
                 block =
-                    block.child(self.overview_row(row, Section::Finished, selected, false, ui, cx));
+                    block.child(self.overview_row(row, Section::Finished, selected, None, ui, cx));
             }
             list = list.child(block);
         }
@@ -915,11 +1116,13 @@ impl SplitlaneApp {
         row: &Row,
         section: Section,
         selected: Option<SessionKey>,
-        in_block: bool,
+        below: Option<AnyElement>,
         ui: crate::theme::UiColors,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let is_selected = selected == Some(row.key);
+        // Needs you is a tinted block, and a selected row inside it is a card.
+        let in_block = section == Section::NeedsYou;
         let key = row.key;
         let mark = self
             .workspaces
@@ -955,7 +1158,7 @@ impl SplitlaneApp {
         } else {
             ui.subtle.opacity(0.0)
         };
-        div()
+        let line = div()
             .id(key_id("overview-row", key))
             .flex()
             .items_center()
@@ -963,10 +1166,6 @@ impl SplitlaneApp {
             .h(tok::overview::ROW)
             .px(tok::space::LG)
             .rounded(tok::radius::PANEL_INNER)
-            .bg(resting)
-            .when(is_selected && in_block, |row| {
-                row.border_1().border_color(ui.border)
-            })
             .child(state_dot(
                 key_id("overview-dot", key),
                 row.state,
@@ -1010,7 +1209,7 @@ impl SplitlaneApp {
             })
             .cursor_pointer()
             .animated_hover(move |style, delta| {
-                style.bg(lerp_color(resting, ui.subtle, delta));
+                style.bg(lerp_color(ui.subtle.opacity(0.0), ui.subtle, delta));
             })
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if event.click_count() > 1 {
@@ -1018,7 +1217,17 @@ impl SplitlaneApp {
                 } else {
                     this.overview_select(key, cx);
                 }
-            }))
+            }));
+        div()
+            .flex()
+            .flex_col()
+            .rounded(tok::radius::PANEL_INNER)
+            .bg(resting)
+            .when(is_selected && in_block, |row| {
+                row.border_1().border_color(ui.border)
+            })
+            .child(line)
+            .children(below)
             .into_any_element()
     }
 
@@ -1445,58 +1654,64 @@ impl SplitlaneApp {
                     .child(line)
             }));
 
-        let fact_row = |label: &'static str, value: String, mono: bool| {
-            div()
-                .w_full()
-                .flex()
-                .items_baseline()
-                .gap(tok::space::LG)
-                .min_w_0()
-                .child(
-                    div()
-                        .flex_none()
-                        .w(tok::overview::FACT_LABEL)
-                        .font_family(tok::font::MONO)
-                        .text_size(tok::mono::LABEL)
-                        .text_color(ui.text_tertiary)
-                        .child(label),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .when(mono, |el| {
-                            el.font_family(tok::font::MONO)
-                                .text_size(tok::mono::INLINE)
-                                .text_color(ui.text_secondary)
-                        })
-                        .when(!mono, |el| {
-                            el.text_size(tok::text::ROW).text_color(ui.text_body)
-                        })
-                        .child(value),
-                )
-        };
         let asked = asked.filter(|_| !private);
         let branch = (!branch.is_empty()).then_some(branch);
-        let footer = (asked.is_some() || branch.is_some()).then(|| {
+        let mut facts: Vec<(&'static str, String, bool)> = Vec::new();
+        if let Some(asked) = asked {
+            facts.push(("YOU ASKED", asked, false));
+        }
+        if let Some(branch) = branch {
+            facts.push(("BRANCH", branch, true));
+        }
+        // Labels in one column and values in another, rather than a row per
+        // fact: a value truncated inside a row inside a column was given no
+        // width and drew only its ellipsis.
+        let footer = (!facts.is_empty()).then(|| {
+            let labels = facts.iter().map(|(label, _, _)| {
+                div()
+                    .h(tok::row::CAPTION)
+                    .flex()
+                    .items_center()
+                    .font_family(tok::font::MONO)
+                    .text_size(tok::mono::LABEL)
+                    .text_color(ui.text_tertiary)
+                    .child(*label)
+            });
+            let values = facts.iter().map(|(_, value, mono)| {
+                let text = div()
+                    .h(tok::row::CAPTION)
+                    .flex()
+                    .items_center()
+                    .truncate()
+                    .child(value.clone());
+                if *mono {
+                    text.font_family(tok::font::MONO)
+                        .text_size(tok::mono::INLINE)
+                        .text_color(ui.text_secondary)
+                } else {
+                    text.text_size(tok::text::ROW).text_color(ui.text_body)
+                }
+            });
             div()
                 .flex_none()
                 .flex()
-                .flex_col()
-                .gap(tok::space::MD)
-                .pt(tok::space::LG)
-                .pb(tok::space::XL)
+                .flex_row()
+                .gap(tok::space::LG)
+                .pt(tok::space::MD)
+                .pb(tok::space::LG)
                 .px(tok::space::XXL)
                 .bg(ui.surface)
                 .border_t_1()
                 .border_color(ui.divider)
-                .when_some(asked, |el, asked| {
-                    el.child(fact_row("YOU ASKED", asked, false))
-                })
-                .when_some(branch, |el, branch| {
-                    el.child(fact_row("BRANCH", branch, true))
-                })
+                .child(
+                    div()
+                        .flex_none()
+                        .w(tok::overview::FACT_LABEL)
+                        .flex()
+                        .flex_col()
+                        .children(labels),
+                )
+                .child(div().flex_1().min_w_0().flex().flex_col().children(values))
         });
 
         Some(

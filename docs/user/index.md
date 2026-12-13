@@ -107,7 +107,14 @@ project. It takes the whole window beside the rail:
   the Overview; it is still in its project.
 
 `↑` and `↓` select a session; the selected one stays where it is until you
-select another, even when its state changes. Selecting a finished session
+select another, even when its state changes. A selected Claude Code session
+waiting on a permission prompt shows its choices as buttons with their
+digits; a click or the digit on the keyboard answers it, as the phone does.
+A choice that stops the agent asking - `don't ask again`, `always allow`,
+`allow all edits`, or any yes that says more than `Yes` - is left to the
+terminal, and a choice that asks you what to do instead
+opens the session in its pane, where you type it. Other agents' questions say
+`waiting for input` and are answered in the pane. Selecting a finished session
 marks it read. The right side shows the selected session's screen, what you
 last asked it and its branch, with **Open in pane** (also `⏎` or a double
 click), **Review diff**, and **Stop** while a Claude Code turn runs. The menu

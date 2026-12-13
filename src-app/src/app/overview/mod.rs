@@ -5,6 +5,7 @@
 //! facts from live state, [`view`] draws the screen and [`rail`] the rail
 //! beside it.
 
+pub mod answer;
 pub mod facts;
 pub mod model;
 pub mod rail;
