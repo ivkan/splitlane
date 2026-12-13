@@ -6,6 +6,16 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Shells running a command are in the Overview,** as quiet rows of Working
+  that say what they run (`$ pnpm dev`) and for how long.
+- **A coordinator's side in the Overview lists the sessions it opened,** with
+  their states; a click selects one.
+- **Hovering a row of the Overview** shows the last lines of its screen under
+  it, or a waiting session's whole question and its choices, without
+  selecting it.
+
 ## [0.5.0] - 2026-12-13
 
 ### Added

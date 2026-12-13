@@ -61,10 +61,8 @@ impl FactState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SessionKind {
     Agent,
-    // Shells reach the queue with the commands running in them, which the
-    // facts do not read yet.
-    #[allow(dead_code)]
     Shell {
+        /// What it runs, which its row says: `pnpm dev`.
         command: Option<String>,
     },
 }
@@ -333,7 +331,14 @@ pub(crate) fn overview_queue(
             state: fact.state,
             shell: matches!(fact.kind, SessionKind::Shell { .. }),
             unread: fact.unread_secs.is_some(),
-            text: if private { None } else { fact.text.clone() },
+            text: if private {
+                None
+            } else {
+                match &fact.kind {
+                    SessionKind::Shell { command } => fact.text.clone().or(command.clone()),
+                    SessionKind::Agent => fact.text.clone(),
+                }
+            },
             secs,
             opened_by: None,
             coordinator: surface_id(fact.key).is_some_and(|id| members_of.contains_key(&id)),
@@ -839,6 +844,11 @@ mod tests {
             panic!("a shell is a row")
         };
         assert!(row.shell);
+        assert_eq!(
+            row.text.as_deref(),
+            Some("pnpm dev"),
+            "the row says what it runs"
+        );
     }
 
     /// The coordinator frame: one row for the work in Working with every

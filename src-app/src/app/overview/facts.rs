@@ -132,9 +132,30 @@ impl SplitlaneApp {
                 let Some(thread) = ws.threads.get(thread_idx) else {
                     continue;
                 };
-                // Shells come with their commands in a later change; a shell
-                // in which somebody started an agent is an agent session.
+                // A shell is in the queue while it runs a command, as a quiet
+                // row of Working, and not at its prompt: an idle shell needs
+                // nobody. A shell in which somebody started an agent is an
+                // agent session.
                 if !crate::app::agents_sidebar::is_agent_session(thread) {
+                    let Some(command) =
+                        crate::app::running_census::thread_shell_command(thread, now)
+                    else {
+                        continue;
+                    };
+                    facts.push(SessionFact {
+                        key: SessionKey::Surface(thread.id),
+                        ws_idx,
+                        rail_rank,
+                        name: session_name(thread),
+                        kind: SessionKind::Shell {
+                            command: Some(command.command),
+                        },
+                        state: FactState::Running,
+                        state_secs: command.secs,
+                        unread_secs: None,
+                        opened_by: self.overview_opener(thread),
+                        text: None,
+                    });
                     continue;
                 }
                 let state = match thread.status {
@@ -164,15 +185,7 @@ impl SplitlaneApp {
                     unread_secs: thread
                         .finished_unseen
                         .map(|mark| mark.at.elapsed().as_secs()),
-                    opened_by: thread.opened_by.as_ref().map(|by| Opener {
-                        id: by.id,
-                        // The opener's name as it is now, and the one kept in
-                        // the record once the opener is gone.
-                        name: self
-                            .thread_by_id(by.id)
-                            .map(session_name)
-                            .unwrap_or_else(|| by.title.clone()),
-                    }),
+                    opened_by: self.overview_opener(thread),
                     text: match state {
                         FactState::Waiting => Some(
                             thread
@@ -187,6 +200,18 @@ impl SplitlaneApp {
             }
         }
         (facts, projects)
+    }
+
+    fn overview_opener(&self, thread: &crate::project::Thread) -> Option<Opener> {
+        thread.opened_by.as_ref().map(|by| Opener {
+            id: by.id,
+            // The opener's name as it is now, and the one kept in the record
+            // once the opener is gone.
+            name: self
+                .thread_by_id(by.id)
+                .map(session_name)
+                .unwrap_or_else(|| by.title.clone()),
+        })
     }
 }
 

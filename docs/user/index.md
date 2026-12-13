@@ -99,7 +99,8 @@ project. It takes the whole window beside the rail:
   oldest first, with the question when the agent says it.
 - **Finished** - runs that ended and that nobody has looked at, the newest
   first.
-- **Working** - sessions at work, in the rail's order. A session that opened
+- **Working** - sessions at work, in the rail's order, and shells running a
+  command, which say what they run. A session that opened
   others carries them on one row - `5 sessions · 3 working · 1 waiting` - and
   its arrow shows them; one of them waiting for you is also in Needs you,
   marked `opened by` its opener.
@@ -107,7 +108,9 @@ project. It takes the whole window beside the rail:
   the Overview; it is still in its project.
 
 `↑` and `↓` select a session; the selected one stays where it is until you
-select another, even when its state changes. A selected Claude Code session
+select another, even when its state changes. Hovering a row shows the last
+lines of its screen under it, or a waiting session's whole question and its
+choices, without selecting it. A selected Claude Code session
 waiting on a permission prompt shows its choices as buttons with their
 digits; a click or the digit on the keyboard answers it, as the phone does.
 A choice that stops the agent asking - `don't ask again`, `always allow`,
@@ -117,7 +120,8 @@ opens the session in its pane, where you type it. Other agents' questions say
 `waiting for input` and are answered in the pane. Selecting a finished session
 marks it read. The right side is the selected session's own terminal - you can
 type into it, scroll it and select from it as in its pane - with what you
-last asked it and its branch, with **Open in pane** (also `⏎` or a double
+last asked it and its branch - for a session that opened others, the
+sessions it opened instead of the branch, each a click away - with **Open in pane** (also `⏎` or a double
 click), **Review diff**, and **Stop** while a Claude Code turn runs. The menu
 above the queue shows one group or one project. While the Overview is open
 the rail lists only the projects with something going on; a click on one
