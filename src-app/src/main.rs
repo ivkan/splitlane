@@ -1580,7 +1580,7 @@ struct SplitlaneApp {
     /// Clearing was later replaced with lowering, so the list is live again and
     /// the snapshot is gone with the thing that forced it.
     activity_counts_cache: crate::app::waiting::ActivityCounts,
-    /// How many pixels the Activity chip's summary may take, measured once a
+    /// How many pixels the title bar chip's summary may take, measured once a
     /// frame from the window's width. Both frames' chips read it.
     activity_chip_room: f32,
     /// Whether the attention queue was empty at the end of the last frame.

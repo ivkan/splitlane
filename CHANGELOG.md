@@ -19,6 +19,7 @@ Notable changes to Splitlane are recorded here. The format follows
 - **Start a session from the Overview** with the `+` in its header or `⌘N`:
   pick the project and the agent, optionally type the task, press `⏎`. The
   session starts without taking a pane and is selected.
+- **Window > Overview** in the macOS menu bar opens the Overview.
 - **Hovering a row of the Overview** shows the last lines of its screen under
   it, or a waiting session's whole question and its choices, without
   selecting it.

@@ -163,7 +163,7 @@ impl SplitlaneApp {
     }
 }
 
-/// What Activity holds, and how far the reader has got with the finished
+/// What the chip's list holds, and how far the reader has got with the finished
 /// part. [`chip_state`] turns this into a rung and a summary.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct ActivityCounts {
@@ -231,7 +231,7 @@ impl SplitlaneApp {
         cx: &mut Context<Self>,
     ) {
         // A session in a folded group is shown with its group opened - a
-        // private one too: the person asked to go there. Activity and the
+        // private one too: the person asked to go there. The Overview and the
         // chord both come through here.
         if let Some(ws_idx) = stop_ws_idx(&stop) {
             self.reveal_project_group(ws_idx, cx);

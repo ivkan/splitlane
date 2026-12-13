@@ -91,8 +91,8 @@ with its own dot - and only failed and waiting sessions make it stand out. In
 a narrow window the words become numbers, and then the running count goes;
 failed and waiting always stay. A click opens the Overview.
 
-The **Overview** (`⌘⇧K`, `Ctrl+Shift+K` on Linux and Windows, or the
-`Overview` row at the top of the rail) is one queue of every session in every
+The **Overview** (`⌘⇧K`, `Ctrl+Shift+K` on Linux and Windows, the
+`Overview` row at the top of the rail, or **Window > Overview** on macOS) is one queue of every session in every
 project. It takes the whole window beside the rail:
 
 - **Needs you** - sessions waiting for an answer and runs that failed, the

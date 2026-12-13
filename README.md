@@ -78,6 +78,12 @@ approval UI to keep in sync.
   open sessions and its past sessions, and you pick one inside the pane.
 - **The rail.** One list of projects, each expanding to its sessions with their
   status. `⌥⇥` jumps to the next session waiting for you.
+- **Overview** (`⌘⇧K`). One queue of every session in every project: what
+  waits for you or failed, oldest first; what finished and nobody has read;
+  what is working. The selected session's own terminal is beside the queue,
+  so you can answer it there, and a waiting Claude Code permission prompt can
+  be answered from its row with a digit. New sessions start from here too,
+  in any project or in General, the project for work that belongs to none.
 - **Groups.** Projects can sit under named labels in the rail. Fold a group
   away, or keep its project names out of notifications.
 - **Hand an answer over.** A session's last answer goes to another agent on
