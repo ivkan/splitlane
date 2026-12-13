@@ -203,7 +203,7 @@ fn work_clause(open: OpenWork) -> String {
 
 /// `3 agents and 2 commands are running: cargo build, npm run dev.` - the
 /// commands named by program and subcommand, three of them, then a count.
-/// Agents are counted and not named: their names are in Activity, and in one
+/// Agents are counted and not named: their names are in the Overview, and in one
 /// line with the commands they would be a jumble.
 fn work_sentence(open: OpenWork, commands: &[String]) -> String {
     let clause = work_clause(open);

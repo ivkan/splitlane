@@ -1243,7 +1243,7 @@ impl SplitlaneApp {
             .top(tok::row::SEARCH + tok::space::XS)
             .right_0()
             .w(tok::overview::FILTER_MENU)
-            .max_h(tok::popover::ACTIVITY_LIST_MAX)
+            .max_h(tok::popover::LIST_MAX)
             .overflow_y_scroll()
             .flex()
             .flex_col()

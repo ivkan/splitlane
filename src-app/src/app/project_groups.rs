@@ -28,7 +28,7 @@ pub(crate) struct ProjectGroup {
     pub(crate) id: u64,
     /// As typed. The label draws it in capitals; that is a style.
     pub(crate) name: String,
-    /// Folded in the rail. Only visual: Activity and notifications do not
+    /// Folded in the rail. Only visual: the Overview and notifications do not
     /// read it, so folding a group away never costs a name in a notification.
     pub(crate) collapsed: bool,
     /// `Keep names private`.

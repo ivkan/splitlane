@@ -172,7 +172,7 @@ impl SplitlaneApp {
         }
     }
 
-    /// Opening Activity **lowers** every mark it lists; it does not clear one.
+    /// Opening the Overview **lowers** every mark it lists; it does not clear one.
     ///
     /// An earlier version cleared them all here, under "opening the list is
     /// reading it", and the current one keeps exactly half of that: the list

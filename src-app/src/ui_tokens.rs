@@ -239,11 +239,10 @@ pub mod row {
 pub mod popover {
     use super::*;
 
-    /// The tallest the Activity list grows before it scrolls. About fifteen
-    /// rows: the sections that need the reader stay on top and the running
-    /// ones scroll under them, rather than the card running off a laptop
-    /// screen.
-    pub const ACTIVITY_LIST_MAX: Pixels = px(440.);
+    /// The tallest a list in a popover grows before it scrolls - the
+    /// Overview's filter menu. About fifteen rows, rather than the card
+    /// running off a laptop screen.
+    pub const LIST_MAX: Pixels = px(440.);
     /// The widest a running row's session name is drawn before it ends in an
     /// ellipsis, so the project and the turn's time keep their place.
     pub const RUNNING_NAME_MAX: Pixels = px(150.);

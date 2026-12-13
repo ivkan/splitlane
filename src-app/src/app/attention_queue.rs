@@ -20,7 +20,7 @@ use crate::SplitlaneApp;
 use crate::app::waiting::WaitingStop;
 use crate::project::AgentsTarget;
 
-/// Which of Activity's four kinds a row is - and the order
+/// Which of the list's four kinds a row is - and the order
 /// they come out in.
 ///
 /// **Triage lives in the sort order.** Outside, the chip answers "is anything
@@ -131,7 +131,7 @@ impl SplitlaneApp {
         rows
     }
 
-    /// Everything Activity holds, in no order and before that rule.
+    /// Everything the list holds, in no order and before that rule.
     ///
     /// The chip's list, not a second one derived from `agent_sessions` alone.
     /// The two used to be built separately, and because an agent surface
@@ -502,7 +502,7 @@ mod tests {
             thread.finished_unseen = Some(crate::project::FinishedMark::unacknowledged());
             assert!(!thread.finished_unseen.expect("marked").acknowledged);
 
-            // What opening Activity does: lowers, never clears. The chip stops
+            // What opening the Overview does: lowers, never clears. The chip stops
             // shouting; the rail still says the result is uncollected.
             if let Some(mark) = thread.finished_unseen.as_mut() {
                 mark.acknowledged = true;

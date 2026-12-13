@@ -466,7 +466,7 @@ impl SplitlaneApp {
                     .clone();
                 // The rail's own name for this session when there is a record,
                 // and the tab's label when there is not - the order
-                // `attention_queue` already uses, so the popover and the
+                // `attention_queue` already uses, so the chip's list and the
                 // notification cannot call one surface two things.
                 let name = TabContent::as_terminal(&tab)
                     .and_then(|view| view.read(cx).agent_thread_id)

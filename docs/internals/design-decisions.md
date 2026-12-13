@@ -6,7 +6,7 @@ relevant block before changing the behaviour it covers, and add to this file
 rather than scattering the reasoning into comments.
 
 The agent-status half of the interface (status words, the detector,
-notifications, the `Activity` chip) is in
+notifications, the title bar's chip and the Overview) is in
 [agent-state-and-the-rail.md](agent-state-and-the-rail.md).
 
 ## The find bar is one bar in two places
@@ -271,14 +271,14 @@ it does not know, so a bump would make every earlier build treat a session with
 groups as corrupt, while additive keys are read past.
 
 **Folding is only visual.** Folding a group hides its rows and nothing else:
-Activity and notifications do not read it. If folding also hid names, a working
+the Overview and notifications do not read it. If folding also hid names, a working
 group would have to be kept open just to keep its names in notifications, and
 folding would stop serving its first purpose - getting rows out of the way.
 Two purposes, two switches; hiding names is `Keep names private`.
 
 **`Keep names private`.** The names inside a private group are shown only where
 the person looked for them: the open group in the rail, and `⌘K` for a query
-they typed. Activity and notifications come to the person, so there only the
+they typed. The Overview and notifications come to the person, so there only the
 group's name appears - a notification's summary and body are the only fields
 any of the three platforms is handed that vary per notification, and both are
 fixed words around the group's name. The label says `private`, because without
@@ -334,7 +334,7 @@ the signal. Three things are refused on purpose:
   not nest, and never above the projects without a group, which always come
   first.
 
-**Going to a session opens its group.** From `⌘K`, Activity or `⌥⇥`, a session
+**Going to a session opens its group.** From `⌘K`, the Overview or `⌥⇥`, a session
 in a folded group is shown with the group opened, a private one included: the
 person asked to go there.
 
@@ -910,7 +910,7 @@ A door that ends the sessions - `stop`, `quit_and_stop`, the restart into an
 update where the window holds them - asks when a command would end, as it
 asks about a turn in progress, and names the commands. The card that offers
 to keep names them too, three by program and subcommand and then a count,
-and counts agents without naming them: their names are in Activity, and in
+and counts agents without naming them: their names are in the Overview, and in
 one line with the commands they would be a jumble. Its `Review…` opens the
 Running sheet so one command can be stopped and another kept, which neither
 answer on the card allows; leaving the sheet asks again. Neither answer there
@@ -1434,7 +1434,7 @@ The opener's row carries a count of what it opened, and the count folds
 them: a target of its own, because the row itself opens the opener in a
 pane like any session row. Folding is the person's and is remembered for
 that opener while the app runs; nothing folds by itself, and going to a
-folded session - from `Activity`, a notification, the palette - opens the
+folded session - from the Overview, a notification, the palette - opens the
 fold (`select_thread`). Folded, the opener says for the rows it is not
 drawing what a folded project says for its own, the two highest words of
 `failed`, `waiting`, `running` and unread `finished`, where its agent's name
@@ -1532,7 +1532,7 @@ nothing new.
 
 **The question is an ordinary wait, on the session that asked.** While it
 stands that session's row says `waiting`, with what it wants as the message,
-so it is in the rail, the attention queue and `Activity` like any session
+so it is in the rail and the Overview like any session
 that needs a person. It is answered where every wait is answered, in the
 waiting session's own pane: a strip between the header and the terminal,
 `Allow` and `Don't allow`, one row for each session asked about and no
@@ -2055,7 +2055,7 @@ it, a session at rest dimmed and with nothing to open.
   waiting or finished is `fleet.list`'s word, joined by surface id, so the
   phone has one vocabulary for state.
 - **A private group's names are shown.** `Keep names private` keeps names out
-  of what comes to the person - Activity and notifications. The phone's list
+  of what comes to the person - the Overview and notifications. The phone's list
   is a place the person goes to look, as the open rail is, so it names the
   sessions; `private` travels with the group for a phone notification to keep
   the rule when there is one.

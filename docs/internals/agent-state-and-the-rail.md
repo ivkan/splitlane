@@ -1,8 +1,8 @@
 # What every agent is doing, and how the rail says so
 
 This page covers the status words, the detector that sets them, who owns
-`Thread::status`, when a desktop notification fires, and the `Activity` chip and
-popover above the panes. Each block gives a rule, the case that forced it, and
+`Thread::status`, when a desktop notification fires, the chip in the title
+bar, and the Overview it opens. Each block gives a rule, the case that forced it, and
 what would re-open it. The interface side of the same reasoning is in
 [design-decisions.md](design-decisions.md).
 
@@ -673,7 +673,7 @@ entry cannot outlive the run it measures.
 
 **A wait is announced by whichever source learns of it first, and by that one
 alone.** A session opened by another session, with no hook frames arriving,
-stood on a permission ask: the row said `waiting`, the Activity chip counted
+stood on a permission ask: the row said `waiting`, the title bar's chip counted
 it, and no notification went out. The detector had read the wait and had
 nothing to send it with, because the only caller of the "needs input"
 notification was the `ai.notification` handler. For the sessions nobody is
@@ -957,8 +957,8 @@ the launcher and the palette.
 **The ring of an unread result stays in the accent.** In the attention hue it
 would light on every finished turn and the hue would stop meaning "come here".
 An unread result is news, not a request; the ring, the word `finished` and its
-row in Activity already say it. Shape tells it from a working dot: filled is
-going, hollow is done. For the same reason the Activity chip tints its pill
+row in the Overview already say it. Shape tells it from a working dot: filled is
+going, hollow is done. For the same reason the title bar's chip tints its pill
 only for a failure. A waiting session is a filled attention dot on the neutral
 pill and an unread result a ring in the accent.
 
@@ -1574,7 +1574,7 @@ row's one shape rule: status versus command. Every state opens the same
 destination, so there is one thing to learn to click. Hover uses the **shared**
 `border_hover`, deliberately not a softer one: a softer hover would be one more
 carrier spending the brightness axis, and hover answers *is this clickable?*,
-which the chip is - it opens `Activity`.
+which the chip is - it opens the Overview.
 
 **The scale is built on read / unread, not waiting / finished.** A scale of
 `error > waiting > finished > running > idle`, with an uncollected result at the
@@ -1829,7 +1829,10 @@ has read - each with one dot for the most pressing; the rest fold behind
 `N quiet projects · Show all`. A project in the filter is kept by its id, so
 closing a project above it does not move the filter to its neighbour.
 
-## Running sessions in Activity, and the rail's `Active only`
+## Running sessions in the queue, and the rail's `Active only`
+
+This was written for the Activity popover, which the Overview replaced; its
+Working section holds running sessions by the same reasoning.
 
 **The list once left running sessions out, and the reasons were sound for a
 few projects.** With four agents, "running" was usually all of them, and a
@@ -1875,7 +1878,7 @@ yellow dot, and with nothing failed or waiting the chip sits at the
 neighbouring buttons' step. `finished` is left out of the summary: an unread
 result already has the ring on its rail row and its section in the list. With
 agents open and none of the three to report, the chip names the surface it
-opens - `Activity` - on a neutral dot, so an announcement still has somewhere
+opens - `Overview` - on a neutral dot, so an announcement still has somewhere
 to play.
 
 **When the bar is short, words go first and then `running`;

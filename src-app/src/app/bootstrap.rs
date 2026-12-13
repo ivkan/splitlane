@@ -1629,8 +1629,8 @@ pub(crate) fn install_macos_menu_bar(cx: &mut gpui::App) {
     use gpui::{Menu, MenuItem, OsAction};
 
     use crate::{
-        About, CheckForUpdatesNow, CloseWorkspace, Copy, NewWorkspace, NextWorkspace, OpenHelp,
-        OpenRunning, Paste, Quit, QuitAndStop,
+        About, CheckForUpdatesNow, CloseWorkspace, Copy, NewWorkspace, NextWorkspace,
+        OpenAttentionQueue, OpenHelp, OpenRunning, Paste, Quit, QuitAndStop,
     };
 
     cx.set_menus(vec![
@@ -1658,6 +1658,7 @@ pub(crate) fn install_macos_menu_bar(cx: &mut gpui::App) {
             MenuItem::separator(),
             MenuItem::action("Next Project", NextWorkspace),
             MenuItem::separator(),
+            MenuItem::action("Overview", OpenAttentionQueue),
             MenuItem::action("Running…", OpenRunning),
         ]),
         // macOS convention: every app ships a Help menu (even if it only
@@ -1681,8 +1682,8 @@ pub(crate) fn install_macos_menu_bar(cx: &mut gpui::App) {
 #[cfg(target_os = "macos")]
 pub(crate) fn install_macos_menu_action_fallbacks(cx: &mut gpui::App) {
     use crate::{
-        About, CheckForUpdatesNow, CloseWorkspace, Copy, NewWorkspace, NextWorkspace, OpenHelp,
-        OpenRunning, Paste, Quit, QuitAndStop, SplitlaneApp,
+        About, CheckForUpdatesNow, CloseWorkspace, Copy, NewWorkspace, NextWorkspace,
+        OpenAttentionQueue, OpenHelp, OpenRunning, Paste, Quit, QuitAndStop, SplitlaneApp,
     };
 
     fn with_active_splitlane_window(
@@ -1741,6 +1742,14 @@ pub(crate) fn install_macos_menu_action_fallbacks(cx: &mut gpui::App) {
     cx.on_action(|_: &OpenRunning, cx| {
         with_active_splitlane_window(cx, |app, window, cx| {
             app.open_running_sheet(window, cx);
+        });
+    });
+    // The menu opens the Overview; it does not leave it, as the chord does.
+    cx.on_action(|_: &OpenAttentionQueue, cx| {
+        with_active_splitlane_window(cx, |app, window, cx| {
+            if !app.overview_open() {
+                app.open_overview(window, cx);
+            }
         });
     });
 
