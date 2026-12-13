@@ -996,9 +996,14 @@ impl SplitlaneApp {
     pub(crate) fn handle_new_agent(
         &mut self,
         _: &crate::NewAgent,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // In the Overview no project is on screen to mean: it asks which.
+        if self.overview_open() {
+            self.toggle_overview_new_session(window, cx);
+            return;
+        }
         // No container open: fall back to the home directory's, which is what
         // "new agent" means when there is nothing else to mean.
         if self.workspaces.is_empty() {
@@ -1030,6 +1035,12 @@ impl SplitlaneApp {
     }
 
     fn start_new_chat(&mut self, cx: &mut Context<Self>) {
+        // General, not the home directory, where it is: an agent started in
+        // home can read everything the person has.
+        if let Some(idx) = self.general_idx() {
+            self.create_agents_thread_in(idx, cx);
+            return;
+        }
         let Some(idx) = self.home_container_idx(cx) else {
             self.show_toast("Too many projects open", cx);
             return;

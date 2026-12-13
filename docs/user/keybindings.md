@@ -60,9 +60,9 @@ while a particular kind of surface has keyboard focus.
 
 | Action | Description | macOS | Linux / Windows | When |
 | --- | --- | --- | --- | --- |
-| `new_agent` | New agent session in the active project | `⌘N` | `Ctrl+Shift+N` | anywhere |
+| `new_agent` | New agent session in the active project; in the Overview, asks which project | `⌘N` | `Ctrl+Shift+N` | anywhere |
 | `new_shell` | New shell in the active project | `⌃⌘N` | unassigned | anywhere |
-| `new_home_agent` | New agent in the home directory | unassigned | unassigned | anywhere |
+| `new_home_agent` | New agent in General | unassigned | unassigned | anywhere |
 | `new_worktree` | New worktree in the active project | unassigned | unassigned | anywhere |
 | `jump_next_waiting` | Jump to the next session waiting for you | `⌥⇥` | `Ctrl+Shift+J` | anywhere |
 | `open_attention_queue` | Overview | `⌘⇧K` | `Ctrl+Shift+K` | anywhere |

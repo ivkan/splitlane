@@ -174,6 +174,27 @@ pub(crate) struct RailSections {
     /// `(index into the groups list, member project indices)`. A group with
     /// no members is not listed: it has nothing to draw and is about to go.
     pub(crate) groups: Vec<(usize, Vec<usize>)>,
+    /// The project drawn under every group: General (see
+    /// `app::general_project`).
+    pub(crate) last: Option<usize>,
+}
+
+impl RailSections {
+    /// Take `last` out of wherever it stood and put it under everything,
+    /// whether or not a filter had left it in: General is the way in for a
+    /// session without a project, and it is always there.
+    pub(crate) fn with_last(mut self, last: Option<usize>) -> Self {
+        let Some(last) = last else {
+            return self;
+        };
+        self.ungrouped.retain(|&index| index != last);
+        for (_, members) in &mut self.groups {
+            members.retain(|&index| index != last);
+        }
+        self.groups.retain(|(_, members)| !members.is_empty());
+        self.last = Some(last);
+        self
+    }
 }
 
 /// Split `display_order` - every project index, in the order the rail draws
@@ -427,6 +448,26 @@ mod tests {
         let sections = rail_sections(&[0, 1], |i| membership[i], &groups);
         assert_eq!(sections.ungrouped, vec![1]);
         assert_eq!(sections.groups, vec![(0, vec![0])]);
+    }
+
+    #[test]
+    fn the_last_project_goes_under_every_group_from_wherever_it_was() {
+        let membership = [None, Some(9), Some(9)];
+        let groups = [group(9, "Acme")];
+        let sections = rail_sections(&[0, 1, 2], |i| membership[i], &groups).with_last(Some(0));
+        assert_eq!(sections.ungrouped, Vec::<usize>::new());
+        assert_eq!(sections.groups, vec![(0, vec![1, 2])]);
+        assert_eq!(sections.last, Some(0));
+
+        // Put in a group, it still comes last, and the group it emptied goes.
+        let sections = rail_sections(&[0, 1], |i| [None, Some(9)][i], &groups).with_last(Some(1));
+        assert_eq!(sections.ungrouped, vec![0]);
+        assert!(sections.groups.is_empty());
+        assert_eq!(sections.last, Some(1));
+
+        // A filter that took it out does not take it off the rail.
+        let sections = rail_sections(&[0], |_| None, &[]).with_last(Some(4));
+        assert_eq!(sections.last, Some(4));
     }
 
     #[test]

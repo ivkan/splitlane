@@ -121,6 +121,10 @@ impl SplitlaneApp {
         let mut order: Vec<usize> = Self::compute_display_order(&self.workspaces);
         let positions = self.rail_project_positions();
         order.sort_by_key(|ws_idx| positions.get(ws_idx).copied().unwrap_or(usize::MAX));
+        // General stands under everything, folded or not: it is the way in
+        // for a session without a project.
+        let general = self.general_idx();
+        order.retain(|&ws_idx| Some(ws_idx) != general);
         let quiet = order
             .iter()
             .filter(|&&ws_idx| pulses[ws_idx].is_none())
@@ -154,7 +158,7 @@ impl SplitlaneApp {
             if pulse.is_none() && !all {
                 continue;
             }
-            list = list.child(self.overview_rail_project(ws_idx, pulse, ui, cx));
+            list = list.child(self.overview_rail_project(ws_idx, pulse, false, ui, cx));
         }
         if quiet > 0 {
             let label = if all {
@@ -186,6 +190,9 @@ impl SplitlaneApp {
                     })),
             );
         }
+        if let Some(ws_idx) = general {
+            list = list.child(self.overview_rail_project(ws_idx, pulses[ws_idx], true, ui, cx));
+        }
         div()
             .id("rail-overview-list")
             .flex_1()
@@ -202,6 +209,7 @@ impl SplitlaneApp {
         &self,
         ws_idx: usize,
         pulse: Option<ProjectPulse>,
+        general: bool,
         ui: crate::theme::UiColors,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -239,24 +247,42 @@ impl SplitlaneApp {
                     .flex_none()
                     .w(tok::overview::MARK_W)
                     .h(tok::overview::MARK_H)
-                    .rounded(tok::radius::BADGE)
-                    .bg(ui.tag_fill)
                     .flex()
                     .items_center()
                     .justify_center()
-                    .font_family(tok::font::MONO)
-                    .text_size(tok::mono::HINT)
-                    .text_color(ui.text_secondary)
-                    .child(crate::app::overview::view::project_mark(&title)),
+                    .map(|mark| {
+                        // General has no letters to tell it apart: it is not
+                        // one project among others but the way in without
+                        // one, and its sign says so.
+                        if general {
+                            mark.child(
+                                gpui::svg()
+                                    .size(tok::mono::INLINE)
+                                    .path("icons/bulb.svg")
+                                    .text_color(ui.text_tertiary),
+                            )
+                        } else {
+                            mark.rounded(tok::radius::BADGE)
+                                .bg(ui.tag_fill)
+                                .font_family(tok::font::MONO)
+                                .text_size(tok::mono::HINT)
+                                .text_color(ui.text_secondary)
+                                .child(crate::app::overview::view::project_mark(&title))
+                        }
+                    }),
             )
             .child(div().flex_1().min_w_0().truncate().child(title))
-            .child(crate::app::announce::announceable_dot(
-                SharedString::from(format!("rail-overview-dot-{project_id}")),
-                tok::overview::PROJECT_DOT,
-                fill,
-                ui.attention,
-                None,
-            ))
+            // A quiet General carries no dot: a dot there would be read as a
+            // state it does not have.
+            .when(!(general && pulse.is_none()), |row| {
+                row.child(crate::app::announce::announceable_dot(
+                    SharedString::from(format!("rail-overview-dot-{project_id}")),
+                    tok::overview::PROJECT_DOT,
+                    fill,
+                    ui.attention,
+                    None,
+                ))
+            })
             .cursor_pointer()
             .hover(|style| style.bg(ui.subtle))
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {

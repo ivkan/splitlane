@@ -645,13 +645,13 @@ pub(super) const ACTIONS: &[ActionMeta] = &[
         name: "new_home_agent",
         factory: || Box::new(crate::NewHomeAgent),
         context: "",
-        description: "New agent in the home directory",
+        description: "New agent in General, the project for sessions without one",
     },
     ActionMeta {
         name: "new_agent",
         factory: || Box::new(crate::NewAgent),
         context: "",
-        description: "New agent in the active container",
+        description: "New agent in the active container, or a new session from the Overview",
     },
     ActionMeta {
         name: "open_agents_thread_menu",

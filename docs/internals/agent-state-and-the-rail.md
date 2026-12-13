@@ -1802,6 +1802,27 @@ instead. The screen is read again only when it has printed since, and at
 most every 300 ms, for the same reason as the buttons. A row that may not
 name its session shows none.
 
+**A new session is started where the person is.** The `+` in the header,
+and `⌘N` while the Overview is open, open one card: project, agent, task.
+The project is chosen, never guessed from the task, and what is chosen
+first is the project the filter shows, else the selected row's, else the
+one the Overview last started a session in, else the one on screen, with
+General last in the list. The session starts in the rail rather than in a
+pane, since no pane is drawn while the Overview is open, and it is selected
+at once, so its terminal is the right side; a project that gives sessions
+their own branch makes it first and the row waits as starting. While the
+card is open the queue's keys are off: a digit typed into the task must not
+answer the selected session.
+
+**General is a folder of its own, always last.** A session that belongs to
+no project still needs a folder, and the home directory is the wrong one:
+an agent started there can read everything the person has. So
+`~/Splitlane/general` is made on the first launch without asking, and its
+project is drawn under every group in both rails, with a sign instead of
+two letters - it is the way in without a project, not one project among
+the others. A quiet General has no dot, since a dot there would claim a
+state. Closing it lasts until the next launch.
+
 **The rail thins.** While the Overview is open the rail lists the projects
 with something going on - at work, waiting, failed, or with a result nobody
 has read - each with one dot for the most pressing; the rest fold behind
