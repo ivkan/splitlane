@@ -1142,10 +1142,13 @@ fn row_drag_preview(
 + 'static {
     move |drag, _, _, cx| {
         let key = drag.key;
-        let _ = app.update(cx, |app, _| {
+        // And draw again: the drop zones are drawn from this, and nothing
+        // else asks for a frame until the pointer moves over something.
+        let _ = app.update(cx, |app, cx| {
             if let Some(state) = app.overview.as_mut() {
                 state.row_drag = Some(key);
             }
+            cx.notify();
         });
         cx.new(|_| crate::pane_drag::TabDragPreview {
             title: drag.title.clone(),
@@ -2501,9 +2504,11 @@ impl SplitlaneApp {
                                 .text_color(ui.muted)
                                 .whitespace_nowrap()
                                 // In a narrow column the buttons keep their
-                                // room and this line gives way, cut rather
-                                // than drawn under them.
-                                .child(div().min_w_0().truncate().child(sub))
+                                // room and this line gives way, cut at its
+                                // edge rather than drawn under them. Not an
+                                // ellipsis: a truncated child in this row
+                                // was laid out at no width at all.
+                                .child(sub)
                                 .child(state_dot(
                                     key_id("overview-detail-dot", key),
                                     state,
@@ -2719,15 +2724,15 @@ impl SplitlaneApp {
             .capture_any_mouse_down(cx.listener(move |this, _: &gpui::MouseDownEvent, _, cx| {
                 this.overview_focus_pane(at, cx);
             }));
-        let column = column
-            .size_full()
-            .relative()
-            .children(self.overview_drop_zones(key, place, ui, cx));
+        // Drawn last, so they lie over the terminal while a row is dragged.
+        let drop_zones = self.overview_drop_zones(key, place, ui, cx);
+        let column = column.size_full().relative();
         Some(
             column
                 .child(header)
                 .child(screen)
                 .child(footer)
+                .children(drop_zones)
                 .into_any_element(),
         )
     }
