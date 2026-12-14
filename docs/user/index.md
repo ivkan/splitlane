@@ -99,8 +99,10 @@ project. It takes the whole window beside the rail:
   oldest first, with the question when the agent says it.
 - **Finished** - runs that ended and that nobody has looked at, the newest
   first.
-- **Working** - sessions at work, in the rail's order, and shells running a
-  command, which say what they run. A session that opened
+- **Working** - sessions at work, in the rail's order, shells running a
+  command, which say what they run, and agents idle beside a command they
+  left running in the background (`idle · 1 shell`), which wake when it
+  ends. A session that opened
   others carries them on one row - `5 sessions · 3 working · 1 waiting` - and
   its arrow shows them; one of them waiting for you is also in Needs you,
   marked `opened by` its opener.

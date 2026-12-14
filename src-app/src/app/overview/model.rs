@@ -95,6 +95,20 @@ pub(crate) struct SessionFact {
     pub(crate) opened_by: Option<Opener>,
     /// The row's text, verbatim: a question, the last line of a failed run.
     pub(crate) text: Option<String>,
+    /// Commands an idle agent left running in the background. The agent
+    /// wakes when each one ends, so the session is not at rest.
+    pub(crate) background_shells: u32,
+}
+
+impl SessionFact {
+    /// At work, or idle with a background command that will wake it. The
+    /// state stays idle - the dot says what the agent is doing - but the row
+    /// belongs in Working: nothing is asked of anyone, and the session is not
+    /// done. As an idle row it fell out of the queue after a day while its
+    /// command was still running.
+    fn at_work(&self) -> bool {
+        self.state.at_work() || (self.state == FactState::Idle && self.background_shells > 0)
+    }
 }
 
 /// A project as the queue needs it.
@@ -161,6 +175,8 @@ pub(crate) struct Row {
     /// state no longer belongs to.
     pub(crate) state: FactState,
     pub(crate) shell: bool,
+    /// Background commands beside an idle agent, which its row counts.
+    pub(crate) background_shells: u32,
     pub(crate) unread: bool,
     pub(crate) text: Option<String>,
     /// Seconds the row's time label measures: in the state for most rows,
@@ -330,6 +346,11 @@ pub(crate) fn overview_queue(
             },
             state: fact.state,
             shell: matches!(fact.kind, SessionKind::Shell { .. }),
+            background_shells: if fact.state == FactState::Idle {
+                fact.background_shells
+            } else {
+                0
+            },
             unread: fact.unread_secs.is_some(),
             text: if private {
                 None
@@ -377,7 +398,7 @@ pub(crate) fn overview_queue(
         if fact.state.needs_a_person() {
             counts.needs_you += 1;
             needs.push((fact, out_on_its_own(row_of(fact, Section::NeedsYou))));
-        } else if fact.unread_secs.is_some() && !fact.state.at_work() {
+        } else if fact.unread_secs.is_some() && !fact.at_work() {
             // A session that started another turn is at work, whatever
             // nobody has read yet; its result comes back when it ends.
             counts.finished += 1;
@@ -391,8 +412,7 @@ pub(crate) fn overview_queue(
 
         if let Some(members) = led {
             let group = group_of(fact, members, &row_of);
-            let any_at_work =
-                fact.state.at_work() || members.iter().any(|member| member.state.at_work());
+            let any_at_work = fact.at_work() || members.iter().any(|member| member.at_work());
             if any_at_work {
                 counts.working += 1;
                 working.push((fact, Entry::Group(group)));
@@ -403,10 +423,10 @@ pub(crate) fn overview_queue(
             continue;
         }
 
-        if fact.state.needs_a_person() || (fact.unread_secs.is_some() && !fact.state.at_work()) {
+        if fact.state.needs_a_person() || (fact.unread_secs.is_some() && !fact.at_work()) {
             continue;
         }
-        if fact.state.at_work() {
+        if fact.at_work() {
             counts.working += 1;
             working.push((fact, Entry::Row(row_of(fact, Section::Working))));
         } else if fresh(fact) {
@@ -483,10 +503,10 @@ fn group_of(
     };
     for member in members {
         match member.state {
-            FactState::Starting | FactState::Running => summary.working += 1,
             FactState::Waiting => summary.waiting += 1,
             FactState::Failed => summary.failed += 1,
-            FactState::Idle => summary.done += 1,
+            _ if member.at_work() => summary.working += 1,
+            _ => summary.done += 1,
         }
     }
     let last = members.len().saturating_sub(1);
@@ -697,6 +717,7 @@ mod tests {
 
     fn fact(id: u64, ws_idx: usize, state: FactState, secs: u64) -> SessionFact {
         SessionFact {
+            background_shells: 0,
             key: SessionKey::Surface(id),
             ws_idx,
             rail_rank: id as usize,
@@ -849,6 +870,45 @@ mod tests {
             Some("pnpm dev"),
             "the row says what it runs"
         );
+    }
+
+    /// An agent idle beside a background command it started is in Working,
+    /// still idle by its dot and counting its commands, and does not leave
+    /// the queue after a day: the command wakes it when it ends.
+    #[test]
+    fn an_idle_agent_with_a_background_command_is_at_work() {
+        let day = IDLE_LIMIT_SECS;
+        let mut tests = fact(1, 0, FactState::Idle, 3 * MIN);
+        tests.background_shells = 2;
+        let mut stuck = fact(2, 0, FactState::Idle, 2 * day);
+        stuck.background_shells = 1;
+        let resting = fact(3, 0, FactState::Idle, MIN);
+        let queue = build(&[tests, stuck, resting]);
+        assert_eq!(entry_keys(&queue.working), [1, 2]);
+        assert_eq!(entry_keys(&queue.idle), [3]);
+        let Entry::Row(row) = &queue.working[0] else {
+            panic!("a lone session is a row")
+        };
+        assert_eq!(row.state, FactState::Idle, "the dot says idle");
+        assert_eq!(row.background_shells, 2);
+        assert_eq!(row.secs, Some(3 * MIN), "since its turn ended");
+    }
+
+    /// A member idle beside a background command keeps its coordinator's
+    /// row in Working and is counted as working there.
+    #[test]
+    fn a_member_with_a_background_command_keeps_its_group_at_work() {
+        let lead = fact(1, 0, FactState::Idle, MIN);
+        let mut member = opened_by(fact(2, 0, FactState::Idle, MIN), 1);
+        member.background_shells = 1;
+        let queue = build(&[lead, member]);
+        assert_eq!(entry_keys(&queue.working), [1]);
+        let Entry::Group(group) = &queue.working[0] else {
+            panic!("a coordinator is a group")
+        };
+        assert_eq!(group.summary.working, 1);
+        assert_eq!(group.summary.done, 0);
+        assert_eq!(group.members[0].1.background_shells, 1);
     }
 
     /// The coordinator frame: one row for the work in Working with every

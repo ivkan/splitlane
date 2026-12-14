@@ -720,6 +720,31 @@ fn overview_hover(
     })
 }
 
+/// `idle · 1 shell · 6 min`: the rail's words for an agent idle beside a
+/// background command, and how long since its turn ended. In place of the
+/// row's time, which for an idle session says only `idle`.
+fn shells_beside_idle(row: &Row, ui: crate::theme::UiColors) -> Option<AnyElement> {
+    (row.background_shells > 0).then(|| {
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .whitespace_nowrap()
+            .font_family(tok::font::MONO)
+            .text_size(tok::mono::ROW)
+            .child(crate::app::slot_header::idle_with_shells_label(
+                row.background_shells,
+                ui,
+            ))
+            .children(row.secs.map(|secs| {
+                div()
+                    .text_color(ui.muted)
+                    .child(format!("\u{a0}\u{b7}\u{a0}{}", model::span_label(secs)))
+            }))
+            .into_any_element()
+    })
+}
+
 /// A row's last lines, under it: verbatim, in the terminal's font, with no
 /// frame of their own, so they read as the session's output and not as
 /// another control. A waiting row's whole question comes first, wrapped.
@@ -1607,15 +1632,18 @@ impl SplitlaneApp {
                         .child("coordinator waiting"),
                 )
             })
-            .when_some(time.filter(|_| !lead_waits), |el, time| {
-                el.child(
-                    div()
-                        .flex_none()
-                        .font_family(tok::font::MONO)
-                        .text_size(tok::mono::ROW)
-                        .text_color(ui.muted)
-                        .child(time),
-                )
+            .when(!lead_waits, |el| match shells_beside_idle(row, ui) {
+                Some(shells) => el.child(shells),
+                None => el.when_some(time, |el, time| {
+                    el.child(
+                        div()
+                            .flex_none()
+                            .font_family(tok::font::MONO)
+                            .text_size(tok::mono::ROW)
+                            .text_color(ui.muted)
+                            .child(time),
+                    )
+                }),
             })
             .cursor_pointer()
             .animated_hover(move |style, delta| {
@@ -1711,14 +1739,15 @@ impl SplitlaneApp {
                     .child(name),
             )
             .child(div().flex_1())
-            .child(
+            .child(shells_beside_idle(row, ui).unwrap_or_else(|| {
                 div()
                     .flex_none()
                     .font_family(tok::font::MONO)
                     .text_size(tok::mono::ROW)
                     .text_color(tone)
-                    .child(word),
-            )
+                    .child(word)
+                    .into_any_element()
+            }))
             .cursor_pointer()
             .animated_hover(move |style, delta| {
                 style.bg(lerp_color(resting, ui.subtle, delta));
