@@ -1795,6 +1795,13 @@ prompt, and the queue its own minimum. The sizes live on the app, not on the
 open Overview, so it opens the way it was left; they are not yet saved across
 a restart.
 
+**Search stays where the Overview is.** The rail that carried `Go to
+project or session` is thin while the Overview is open, so the field moved to
+the head of the queue, where the filter and `+` already are. It opens the same
+`⌘K` palette. A session picked there opens on the right, in the current
+column or, with `⌘`, beside it, rather than focusing its pane: that took the
+person out of the Overview to a layout they had not asked for.
+
 **A dragged row offers only what it can do.** With one column open it offers
 "replace" over most of it and "open beside" over its right part; with two it
 offers "replace" on each and nothing beside, since a third column would be too
@@ -1874,6 +1881,14 @@ at once, so its terminal is the right side; a project that gives sessions
 their own branch makes it first and the row waits as starting. While the
 card is open the queue's keys are off: a digit typed into the task must not
 answer the selected session.
+
+**A terminal is one of the card's choices, after the agents.** With it the
+field asks for a command instead of a task, typed into the shell once it
+starts, and empty for a shell at its prompt. A shell at its prompt needs
+nobody and is not in the queue, so one just started from the card would have
+had no row, and its column, which keeps only sessions the queue knows, would
+have closed as it opened. While it is open on the right it is an idle row;
+closed there, it goes back to being only in its project.
 
 **General is a folder of its own, always last.** A session that belongs to
 no project still needs a folder, and the home directory is the wrong one:

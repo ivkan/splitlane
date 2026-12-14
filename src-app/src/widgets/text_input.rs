@@ -262,7 +262,6 @@ impl TextInput {
     }
 
     /// Change the placeholder shown while the field is empty.
-    #[allow(dead_code)]
     pub fn set_placeholder(
         &mut self,
         placeholder: impl Into<SharedString>,

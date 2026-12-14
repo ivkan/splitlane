@@ -265,6 +265,38 @@ impl SplitlaneApp {
         self.overview_select(key, cx);
     }
 
+    /// A session picked in `⌘K` while the Overview is open: it opens on the
+    /// right, in the current column or beside it, and the queue selects it.
+    /// The palette names a session by its terminal; the queue by its rail
+    /// record when it has one.
+    pub(crate) fn overview_open_surface(
+        &mut self,
+        surface_id: u64,
+        beside: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let thread = self
+            .workspaces
+            .iter()
+            .flat_map(|ws| ws.threads.iter())
+            .find(|thread| {
+                self.terminal_of(thread.id, cx)
+                    .is_some_and(|view| view.entity_id().as_u64() == surface_id)
+            })
+            .map(|thread| thread.id);
+        let key = match thread {
+            Some(id) => SessionKey::Surface(id),
+            None => SessionKey::Pane(surface_id),
+        };
+        if beside {
+            self.overview_open_beside(key, cx);
+        } else {
+            self.overview_select(key, cx);
+        }
+        self.overview_focus.focus(window, cx);
+    }
+
     /// Make a column current, as a click inside it does: the queue selects
     /// its session, so the next row clicked replaces this one.
     fn overview_focus_pane(&mut self, at: usize, cx: &mut Context<Self>) {
@@ -1733,18 +1765,73 @@ impl SplitlaneApp {
             .items_center()
             .gap(tok::space::MD)
             .px(tok::space::SM)
-            .child(
-                div()
-                    .flex_1()
-                    .text_size(tok::text::HEADING)
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(ui.text)
-                    .child("Overview"),
-            )
+            .child(self.render_overview_search(ui, cx))
             .child(button)
             .child(self.render_overview_new_session_button(ui, cx))
             .children(menu)
             .children(self.render_overview_new_session(ui, cx))
+            .into_any_element()
+    }
+
+    /// `Go to project or session` at the head of the queue: the rail that
+    /// carried it is thin while the Overview is open, and `⌘K` alone is a
+    /// door nobody sees. It opens the palette, whose sessions open here.
+    fn render_overview_search(
+        &self,
+        ui: crate::theme::UiColors,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let chord: SharedString = self
+            .shortcut_for_action("open_command_palette")
+            .unwrap_or("Unassigned")
+            .to_string()
+            .into();
+        div()
+            .id("overview-search")
+            .flex_1()
+            .min_w_0()
+            .h(tok::row::PROJECT)
+            .px(tok::space::MD)
+            .flex()
+            .items_center()
+            .gap(tok::space::MD)
+            .rounded(tok::radius::CONTROL)
+            .bg(ui.overlay)
+            .border_1()
+            .border_color(ui.border)
+            .cursor_pointer()
+            .hover(|style| style.border_color(ui.border_hover))
+            .child(
+                gpui::svg()
+                    .size(tok::mono::PATH)
+                    .flex_none()
+                    .path("icons/tool_search.svg")
+                    .text_color(ui.muted),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(tok::text::CONTROL)
+                    .text_color(ui.muted)
+                    .child("Go to project or session"),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .font_family(tok::font::MONO)
+                    .text_size(tok::mono::LABEL)
+                    .text_color(ui.faint)
+                    .child(chord),
+            )
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                if let Some(state) = this.overview.as_mut() {
+                    state.filter_open = false;
+                    state.new_session = None;
+                }
+                this.open_command_palette(window, cx);
+            }))
             .into_any_element()
     }
 

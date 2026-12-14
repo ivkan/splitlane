@@ -29,12 +29,17 @@ use crate::widgets::text_input::TextInput;
 pub(crate) struct NewSession {
     /// The chosen project, by id: an index moves when a project closes.
     pub(crate) project: u64,
-    pub(crate) agent: TerminalAgent,
+    /// `None` is a terminal with no agent in it.
+    pub(crate) agent: Option<TerminalAgent>,
     pub(crate) task: Entity<TextInput>,
 }
 
 /// What the journal records as the way an Overview session was started.
 const VIA: &str = "overview";
+
+/// The field under the choice: a task for an agent, a command for a shell.
+const TASK_HINT: &str = "What should it do? Optional";
+const COMMAND_HINT: &str = "Command to run. Empty: an idle shell";
 
 impl SplitlaneApp {
     /// The agents the card offers: the ones that are installed and shown.
@@ -43,6 +48,34 @@ impl SplitlaneApp {
             .into_iter()
             .filter(|agent| agent.is_visible(&self.cached_config) && agent.is_installed())
             .collect()
+    }
+
+    /// What the card offers to run: each agent, then a terminal with none.
+    fn new_session_choices(&self) -> Vec<Option<TerminalAgent>> {
+        let mut choices: Vec<Option<TerminalAgent>> =
+            self.new_session_agents().into_iter().map(Some).collect();
+        choices.push(None);
+        choices
+    }
+
+    /// Choose what the card runs, and say what its field is for.
+    fn choose_new_session_run(&mut self, agent: Option<TerminalAgent>, cx: &mut Context<Self>) {
+        let Some(card) = self.overview.as_mut().and_then(|s| s.new_session.as_mut()) else {
+            return;
+        };
+        let was_shell = card.agent.is_none();
+        card.agent = agent;
+        if was_shell != agent.is_none() {
+            let hint = if agent.is_none() {
+                COMMAND_HINT
+            } else {
+                TASK_HINT
+            };
+            card.task
+                .clone()
+                .update(cx, |input, cx| input.set_placeholder(hint, cx));
+        }
+        cx.notify();
     }
 
     /// The projects the card lists, in the rail's order, General last.
@@ -95,15 +128,17 @@ impl SplitlaneApp {
             return;
         };
         let agents = self.new_session_agents();
-        let Some(agent) = self
+        // No agent installed still leaves a terminal to start.
+        let agent = self
             .default_agent_for(ws_idx)
             .filter(|agent| agents.contains(agent))
-            .or_else(|| agents.first().copied())
-        else {
-            self.show_toast("Neither Claude Code nor Codex is installed", cx);
-            return;
+            .or_else(|| agents.first().copied());
+        let hint = if agent.is_none() {
+            COMMAND_HINT
+        } else {
+            TASK_HINT
         };
-        let task = cx.new(|cx| TextInput::new("", "What should it do? Optional", cx));
+        let task = cx.new(|cx| TextInput::new("", hint, cx));
         let focus = task.read(cx).focus_handle.clone();
         let project = self.workspaces[ws_idx].id;
         if let Some(state) = self.overview.as_mut() {
@@ -158,15 +193,14 @@ impl SplitlaneApp {
                 }
             }
             "tab" => {
-                let agents = self.new_session_agents();
-                if let Some(at) = agents.iter().position(|agent| *agent == card.agent) {
-                    let step = if modifiers.shift { agents.len() - 1 } else { 1 };
-                    let agent = agents[(at + step) % agents.len()];
-                    if let Some(card) = self.overview.as_mut().and_then(|s| s.new_session.as_mut())
-                    {
-                        card.agent = agent;
-                    }
-                    cx.notify();
+                let choices = self.new_session_choices();
+                if let Some(at) = choices.iter().position(|choice| *choice == card.agent) {
+                    let step = if modifiers.shift {
+                        choices.len() - 1
+                    } else {
+                        1
+                    };
+                    self.choose_new_session_run(choices[(at + step) % choices.len()], cx);
                 }
             }
             _ => return false,
@@ -183,11 +217,15 @@ impl SplitlaneApp {
         let preferred = self
             .default_agent_for(ws_idx)
             .filter(|agent| agents.contains(agent));
+        let mut agent_chosen = false;
         if let Some(card) = self.overview.as_mut().and_then(|s| s.new_session.as_mut()) {
             card.project = project;
-            if let Some(agent) = preferred {
-                card.agent = agent;
-            }
+            // A terminal stays a terminal: the project's agent is its
+            // default for an agent, not a reason to start one.
+            agent_chosen = card.agent.is_some();
+        }
+        if agent_chosen && let Some(agent) = preferred {
+            self.choose_new_session_run(Some(agent), cx);
         }
         cx.notify();
     }
@@ -204,7 +242,11 @@ impl SplitlaneApp {
         };
         let task = card.task.read(cx).value();
         let prompt = Some(task.trim().to_string()).filter(|task| !task.is_empty());
-        if let Some(thread_id) = self.start_overview_session(ws_idx, card.agent, prompt, cx) {
+        let started = match card.agent {
+            Some(agent) => self.start_overview_session(ws_idx, agent, prompt, cx),
+            None => self.start_overview_shell(ws_idx, prompt, cx),
+        };
+        if let Some(thread_id) = started {
             self.overview_select(SessionKey::Surface(thread_id), cx);
         }
         cx.notify();
@@ -239,6 +281,44 @@ impl SplitlaneApp {
         }
         self.start_overview_session_or_drop(thread_id, prompt, cx)
             .then_some(thread_id)
+    }
+
+    /// Start a terminal with no agent in a project from the Overview, in the
+    /// rail, and type `command` into it when there is one. Named after the
+    /// folder, as the rail's `+ shell` names it.
+    fn start_overview_shell(
+        &mut self,
+        ws_idx: usize,
+        command: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Option<u64> {
+        let title = self
+            .workspaces
+            .get(ws_idx)
+            .and_then(|ws| crate::pane::Pane::cwd_label(&ws.cwd))
+            .unwrap_or_else(|| "Terminal".to_string());
+        let thread_id = match self.add_terminal_thread(ws_idx, title, None, cx) {
+            Ok(id) => id,
+            Err(err) => {
+                self.show_toast(format!("Could not start a terminal: {err:?}"), cx);
+                return None;
+            }
+        };
+        self.overview_last_project = self.workspaces.get(ws_idx).map(|ws| ws.id);
+        let thread_idx = self.thread_index_by_id(ws_idx, thread_id)?;
+        let target = crate::project::AgentsTarget::Thread { ws_idx, thread_idx };
+        let Some(view) = self.mount_agents_terminal_for_target(target, cx) else {
+            self.show_toast("The terminal could not be started", cx);
+            return None;
+        };
+        // A session in the rail is never drawn, so nothing else starts it.
+        view.update(cx, |view, cx| view.ensure_backend_started(cx));
+        // Typed ahead: the terminal holds it until the shell reads it.
+        if let Some(command) = command {
+            view.read(cx).send_text(&format!("{command}\r"));
+        }
+        self.save_session(cx);
+        Some(thread_id)
     }
 
     /// Start the terminal of a session the Overview started; when none can
@@ -404,12 +484,15 @@ impl SplitlaneApp {
                     })),
             );
         }
-        let agents = self.new_session_agents().into_iter().map(|agent| {
+        let choices = self.new_session_choices().into_iter().map(|agent| {
             let chosen = agent == card.agent;
+            let (tag, name) = match agent {
+                Some(agent) => (agent.tag(), agent.display_name()),
+                None => ("terminal", "Terminal"),
+            };
             div()
                 .id(SharedString::from(format!(
-                    "overview-new-session-agent-{}",
-                    agent.tag()
+                    "overview-new-session-agent-{tag}"
                 )))
                 .flex()
                 .items_center()
@@ -423,15 +506,19 @@ impl SplitlaneApp {
                 .text_color(if chosen { ui.text } else { ui.text_secondary })
                 .cursor_pointer()
                 .hover(|style| style.bg(ui.subtle))
-                .child(agent.display_name())
+                // A terminal runs no agent: its name is a command's, in the
+                // terminal's face.
+                .when(agent.is_none(), |chip| chip.font_family(tok::font::MONO))
+                .child(name)
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    if let Some(card) = this.overview.as_mut().and_then(|s| s.new_session.as_mut())
-                    {
-                        card.agent = agent;
-                    }
-                    cx.notify();
+                    this.choose_new_session_run(agent, cx);
                 }))
         });
+        let run_label = if card.agent.is_none() {
+            "COMMAND"
+        } else {
+            "TASK"
+        };
         let start = div()
             .id("overview-new-session-start")
             .flex()
@@ -483,9 +570,9 @@ impl SplitlaneApp {
                         .flex_wrap()
                         .gap(tok::space::SM)
                         .px(tok::space::MD)
-                        .children(agents),
+                        .children(choices),
                 )
-                .child(eyebrow("TASK"))
+                .child(eyebrow(run_label))
                 .child(
                     div()
                         .mx(tok::space::MD)
