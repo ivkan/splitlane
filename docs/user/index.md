@@ -110,9 +110,9 @@ project. It takes the whole window beside the rail:
   the Overview; it is still in its project.
 
 `↑` and `↓` select a session; the selected one stays where it is until you
-select another, even when its state changes. Hovering a row shows the last
-lines of its screen under it, or a waiting session's whole question and its
-choices, without selecting it. A selected Claude Code session
+select another, even when its state changes. Resting the pointer on a row
+shows the last lines of its screen under it, or a waiting session's whole
+question and its choices, without selecting it. A selected Claude Code session
 waiting on a permission prompt shows its choices as buttons with their
 digits; a click or the digit on the keyboard answers it, as the phone does.
 A choice that stops the agent asking - `don't ask again`, `always allow`,
@@ -130,7 +130,13 @@ press `⌘⏎` (`Ctrl+Enter` on Linux and Windows) on the row the arrows brought
 you to, and it opens beside the one you were in. A click on a row replaces the
 session in the column with the brighter border; a click inside a column makes
 it that one. The `×` in a column's header closes the column, not the session:
-it goes on, and stays in the queue. The menu
+it goes on, and stays in the queue; with none open, the place stays and says
+how to fill it. A row can also be dragged onto the sessions: with
+one open, drop it on most of the column to replace it or on its right part to
+open it beside; with two, drop it on the one to replace. A small frame on a
+row says which column its session is open in. Drag the grip between the queue and the sessions,
+or between two sessions, to share the room differently; the Overview opens
+the way you left it. The menu
 above the queue shows one group or one project. The **+** beside it (also
 `⌘N` while the Overview is open) starts a session: pick the project - the
 one the menu shows, or the selected row's, is already picked - and the

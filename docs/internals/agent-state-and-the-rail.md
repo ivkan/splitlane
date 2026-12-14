@@ -1786,6 +1786,23 @@ owns this pane", and the pane's header, the diff, the file tree and port
 tracking all read the project that is active rather than the session's own.
 A pane holding another project's session would get none of them right.
 
+**The dividers keep what you set, not what the window was.** Until the queue's
+divider is dragged, one session takes the width a session needs and the queue
+the rest, and two share the room with the queue at its minimum. Once dragged,
+the queue keeps its width and the columns share what is left, the left one by
+the share its own divider was dragged to. Each column keeps 320 px, room for a
+prompt, and the queue its own minimum. The sizes live on the app, not on the
+open Overview, so it opens the way it was left; they are not yet saved across
+a restart.
+
+**A dragged row offers only what it can do.** With one column open it offers
+"replace" over most of it and "open beside" over its right part; with two it
+offers "replace" on each and nothing beside, since a third column would be too
+narrow to work in. A row is not offered its own column. GPUI tells whether a
+drag is in flight but not what is dragged, so the row's drag records its
+session on the open Overview and the frame after the drag ends clears it -
+the same answer the rail's surface drag gives.
+
 **A program on the main screen keeps its pane's size.** Claude Code in its
 default mode prints onto the main screen and redraws for each new width
 into the scrollback; a session widened for the Overview and narrowed
@@ -1832,9 +1849,17 @@ neither is the row's last lines drawn under it while the pointer is on it:
 the last three lines of its screen with something on them, verbatim, in the
 terminal's font and with no frame, so they read as the session's output and
 not as one more control. A waiting row shows its whole question and the
-choices its menu ends with instead. Keyboard selection shows the same lines
-under a quiet row; the selected row of Needs you has its buttons there
-instead. The screen is read again only when it has printed since, and at
+choices its menu ends with instead. The selected row of Needs you has its
+buttons there instead.
+
+The lines open once the pointer has rested on a row for about half a second,
+and never under the selected row. Both used to open at once: keyboard
+selection drew the lines under a quiet row, and hovering another row moved
+them there. Seen in use with two sessions open, a pointer travelling down to
+click or drag the row under the selected one closed the selected row's lines
+on the way, the rows slid up under it, and the click landed on the lines of
+the row it had meant to pass. The selected session is open on the right in
+full, so lines under its row said nothing that was not already on screen. The screen is read again only when it has printed since, and at
 most every 300 ms, for the same reason as the buttons. A row that may not
 name its session shows none.
 
