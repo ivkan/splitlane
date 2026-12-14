@@ -8,6 +8,9 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ### Added
 
+- **Go to project or session in the Overview's header.** It opens `⌘K`,
+  and a session picked there while the Overview is open opens on the right
+  instead of taking you to its pane; with `⌘⏎` it opens beside.
 - **Two sessions side by side in the Overview,** from any projects.
   `⌘`-click a row, or `⌘⏎` on the row the arrows brought you to, opens it
   beside the session you were in. A click on a row replaces the session in

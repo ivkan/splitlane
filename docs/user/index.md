@@ -136,7 +136,9 @@ one open, drop it on most of the column to replace it or on its right part to
 open it beside; with two, drop it on the one to replace. A small frame on a
 row says which column its session is open in. Drag the grip between the queue and the sessions,
 or between two sessions, to share the room differently; the Overview opens
-the way you left it. The menu
+the way you left it. **Go to project or session** at the head of the queue, or `⌘K`, finds
+any session by name, project or group; picked while the Overview is open it
+opens on the right, beside the one you are in with `⌘⏎` or a `⌘`-click. The menu
 above the queue shows one group or one project. The **+** beside it (also
 `⌘N` while the Overview is open) starts a session: pick the project - the
 one the menu shows, or the selected row's, is already picked - and the

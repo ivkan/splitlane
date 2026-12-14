@@ -1795,6 +1795,13 @@ prompt, and the queue its own minimum. The sizes live on the app, not on the
 open Overview, so it opens the way it was left; they are not yet saved across
 a restart.
 
+**Search stays where the Overview is.** The rail that carried `Go to
+project or session` is thin while the Overview is open, so the field moved to
+the head of the queue, where the filter and `+` already are. It opens the same
+`⌘K` palette. A session picked there opens on the right, in the current
+column or, with `⌘`, beside it, rather than focusing its pane: that took the
+person out of the Overview to a layout they had not asked for.
+
 **A dragged row offers only what it can do.** With one column open it offers
 "replace" over most of it and "open beside" over its right part; with two it
 offers "replace" on each and nothing beside, since a third column would be too
