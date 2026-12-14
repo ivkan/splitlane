@@ -38,6 +38,8 @@ const SNAPSHOT_EVERY: std::time::Duration = std::time::Duration::from_millis(300
 /// How often the Overview repaints by itself, so the times on its rows and
 /// the selected screen move while nothing else is redrawing the window.
 const TICK: std::time::Duration = std::time::Duration::from_millis(500);
+/// How long the pointer rests on a row before its last lines open under it.
+const PEEK_DWELL: std::time::Duration = std::time::Duration::from_millis(450);
 
 /// What the Overview remembers while it is open.
 #[derive(Default)]
@@ -61,6 +63,8 @@ pub(crate) struct OverviewState {
     snapshot: Option<Snapshot>,
     /// The row the pointer is on.
     pub(crate) hovered: Option<SessionKey>,
+    /// Since when, so its last lines open only once the pointer rests there.
+    hovered_at: Option<std::time::Instant>,
     /// The new-session card under the header's `+`, while it is open.
     pub(crate) new_session: Option<crate::app::overview::new_session::NewSession>,
     peek: Option<Peek>,
@@ -685,10 +689,18 @@ impl SplitlaneApp {
         };
         let selected = state.selected;
         let in_needs_you = |key| queue.needs_you.iter().find(|row| row.key == key);
+        // Only a row the pointer rests on, and not the selected one: the
+        // selected session is open on the right, all of it. Opening lines
+        // under a row moves every row below it, so they wait for the pointer
+        // to stop; a pointer passing over on its way to a click, or to start
+        // a drag, would otherwise land on lines that just slid under it.
+        let rested = state
+            .hovered_at
+            .is_some_and(|at| at.elapsed() >= PEEK_DWELL);
         let target = state
             .hovered
-            .or(selected)
-            .filter(|key| !(Some(*key) == selected && in_needs_you(*key).is_some()));
+            .filter(|_| rested)
+            .filter(|key| Some(*key) != selected);
         let Some(key) = target else {
             if let Some(state) = self.overview.as_mut() {
                 state.peek = None;
@@ -1007,8 +1019,16 @@ fn overview_hover(
         };
         if *hovered {
             state.hovered = Some(key);
+            state.hovered_at = Some(std::time::Instant::now());
+            // Draw again once the pointer has rested long enough.
+            cx.spawn(async move |this, cx| {
+                smol::Timer::after(PEEK_DWELL).await;
+                let _ = this.update(cx, |_, cx| cx.notify());
+            })
+            .detach();
         } else if state.hovered == Some(key) {
             state.hovered = None;
+            state.hovered_at = None;
         } else {
             return;
         }
@@ -2472,13 +2492,18 @@ impl SplitlaneApp {
                         )
                         .child(
                             div()
+                                .min_w_0()
+                                .overflow_hidden()
                                 .flex()
                                 .items_center()
                                 .gap(tok::space::SM)
                                 .text_size(tok::text::CAPTION)
                                 .text_color(ui.muted)
                                 .whitespace_nowrap()
-                                .child(sub)
+                                // In a narrow column the buttons keep their
+                                // room and this line gives way, cut rather
+                                // than drawn under them.
+                                .child(div().min_w_0().truncate().child(sub))
                                 .child(state_dot(
                                     key_id("overview-detail-dot", key),
                                     state,

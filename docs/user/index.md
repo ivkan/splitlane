@@ -110,9 +110,9 @@ project. It takes the whole window beside the rail:
   the Overview; it is still in its project.
 
 `↑` and `↓` select a session; the selected one stays where it is until you
-select another, even when its state changes. Hovering a row shows the last
-lines of its screen under it, or a waiting session's whole question and its
-choices, without selecting it. A selected Claude Code session
+select another, even when its state changes. Resting the pointer on a row
+shows the last lines of its screen under it, or a waiting session's whole
+question and its choices, without selecting it. A selected Claude Code session
 waiting on a permission prompt shows its choices as buttons with their
 digits; a click or the digit on the keyboard answers it, as the phone does.
 A choice that stops the agent asking - `don't ask again`, `always allow`,

@@ -1849,9 +1849,17 @@ neither is the row's last lines drawn under it while the pointer is on it:
 the last three lines of its screen with something on them, verbatim, in the
 terminal's font and with no frame, so they read as the session's output and
 not as one more control. A waiting row shows its whole question and the
-choices its menu ends with instead. Keyboard selection shows the same lines
-under a quiet row; the selected row of Needs you has its buttons there
-instead. The screen is read again only when it has printed since, and at
+choices its menu ends with instead. The selected row of Needs you has its
+buttons there instead.
+
+The lines open once the pointer has rested on a row for about half a second,
+and never under the selected row. Both used to open at once: keyboard
+selection drew the lines under a quiet row, and hovering another row moved
+them there. Seen in use with two sessions open, a pointer travelling down to
+click or drag the row under the selected one closed the selected row's lines
+on the way, the rows slid up under it, and the click landed on the lines of
+the row it had meant to pass. The selected session is open on the right in
+full, so lines under its row said nothing that was not already on screen. The screen is read again only when it has printed since, and at
 most every 300 ms, for the same reason as the buttons. A row that may not
 name its session shows none.
 
