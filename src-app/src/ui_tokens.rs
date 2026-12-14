@@ -323,6 +323,9 @@ pub mod overview {
     /// The grip drawn in a divider's middle, so the grab zone is findable.
     pub const GRIP_W: Pixels = px(2.);
     pub const GRIP_H: Pixels = px(32.);
+    /// The mark on a row that says which column its session is open in.
+    pub const MARKER_W: Pixels = px(14.);
+    pub const MARKER_H: Pixels = px(10.);
     /// The filter's menu: room for a group's name beside `names private`.
     pub const FILTER_MENU: Pixels = px(248.);
     /// Where what is under a selected row starts: past its dot and mark,

@@ -15,6 +15,9 @@ Notable changes to Splitlane are recorded here. The format follows
   column while its session goes on.
 - **The Overview's dividers can be dragged:** between the queue and the
   sessions, and between two sessions. Each column keeps room for a prompt.
+- **Drag a row of the Overview onto the sessions** to replace one, or onto
+  the right part of a lone one to open it beside. A row open in a column
+  carries a small frame saying which.
 
 ### Fixed
 

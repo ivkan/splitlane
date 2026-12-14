@@ -1795,6 +1795,14 @@ prompt, and the queue its own minimum. The sizes live on the app, not on the
 open Overview, so it opens the way it was left; they are not yet saved across
 a restart.
 
+**A dragged row offers only what it can do.** With one column open it offers
+"replace" over most of it and "open beside" over its right part; with two it
+offers "replace" on each and nothing beside, since a third column would be too
+narrow to work in. A row is not offered its own column. GPUI tells whether a
+drag is in flight but not what is dragged, so the row's drag records its
+session on the open Overview and the frame after the drag ends clears it -
+the same answer the rail's surface drag gives.
+
 **A program on the main screen keeps its pane's size.** Claude Code in its
 default mode prints onto the main screen and redraws for each new width
 into the scrollback; a session widened for the Overview and narrowed

@@ -68,6 +68,17 @@ pub(crate) struct OverviewState {
     pub(crate) panes: crate::app::overview::panes::OverviewPanes,
     /// A divider under the pointer, while it is held.
     divider_drag: Option<crate::app::overview::panes::DividerDrag>,
+    /// A row being dragged towards the columns. GPUI says whether some drag is
+    /// in flight but not of what, and the columns draw their drop zones only
+    /// for this one, so the row's drag records it and render clears it.
+    row_drag: Option<SessionKey>,
+}
+
+/// A row of the queue, dragged onto the sessions on the right.
+#[derive(Clone)]
+pub(crate) struct OverviewRowDrag {
+    key: SessionKey,
+    title: SharedString,
 }
 
 /// Where a session's column stands on the right.
@@ -384,6 +395,124 @@ impl SplitlaneApp {
             && state.divider_drag.take().is_some()
         {
             cx.notify();
+        }
+    }
+
+    /// Which column a row's session is open in: a small frame with the
+    /// column's half filled, or all of it when it is alone.
+    fn pane_marker(&self, key: SessionKey, ui: crate::theme::UiColors) -> Option<AnyElement> {
+        let keys = self.overview.as_ref()?.panes.keys().to_vec();
+        let at = keys.iter().position(|open| *open == key)?;
+        let alone = keys.len() == 1;
+        let fill = div().h_full().rounded(tok::radius::BADGE).bg(ui.muted);
+        let fill = if alone {
+            fill.w_full()
+        } else {
+            fill.w(gpui::relative(0.5))
+        };
+        Some(
+            div()
+                .flex_none()
+                .flex()
+                .when(at == 1, |el| el.justify_end())
+                .w(tok::overview::MARKER_W)
+                .h(tok::overview::MARKER_H)
+                .p(px(1.))
+                .rounded(tok::radius::BADGE)
+                .border_1()
+                .border_color(ui.muted)
+                .child(fill)
+                .into_any_element(),
+        )
+    }
+
+    /// What a column offers while a row is dragged over the sessions. Alone,
+    /// most of it replaces what it shows and its right part opens the row
+    /// beside it; with two open, each replaces its own.
+    fn overview_drop_zones(
+        &self,
+        key: SessionKey,
+        place: PanePlace,
+        ui: crate::theme::UiColors,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let dragged = self.overview.as_ref()?.row_drag?;
+        if dragged == key {
+            return None;
+        }
+        let at = place.at;
+        let zone = |id: &'static str, beside: bool| {
+            div()
+                .id(key_id(id, key))
+                .h_full()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(tok::space::SM)
+                .rounded(tok::radius::PANEL_INNER)
+                .text_size(tok::text::CONTROL)
+                .text_color(ui.muted)
+                .drag_over::<OverviewRowDrag>(move |style, _, _, _| {
+                    style.bg(ui.subtle).text_color(ui.text)
+                })
+                .on_drop(cx.listener(move |this, drag: &OverviewRowDrag, _, cx| {
+                    this.overview_drop_row(drag.key, at, beside, cx);
+                }))
+        };
+        let replace = zone("overview-drop-replace", false)
+            .flex_1()
+            .child("Drop here to replace");
+        let overlay = div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .gap(tok::space::MD)
+            .p(tok::space::MD)
+            .bg(ui.base.opacity(0.6))
+            .child(replace);
+        let overlay = if place.current.is_none() {
+            overlay.child(
+                zone("overview-drop-beside", true)
+                    .w(gpui::relative(0.42))
+                    .border_1()
+                    .border_color(ui.border_hover)
+                    .bg(ui.surface)
+                    .child(
+                        div()
+                            .text_size(tok::text::BODY)
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(ui.text)
+                            .child("Open beside"),
+                    )
+                    .child(
+                        div()
+                            .text_size(tok::text::CAPTION)
+                            .child(format!("or {} on a row", beside_chord())),
+                    ),
+            )
+        } else {
+            overlay
+        };
+        Some(overlay.into_any_element())
+    }
+
+    /// A row dropped on column `at`: beside it, or in its place.
+    fn overview_drop_row(
+        &mut self,
+        key: SessionKey,
+        at: usize,
+        beside: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(state) = self.overview.as_mut() {
+            state.row_drag = None;
+            state.panes.focus(at);
+        }
+        if beside {
+            self.overview_open_beside(key, cx);
+        } else {
+            self.overview_select(key, cx);
         }
     }
 
@@ -912,6 +1041,51 @@ fn shells_beside_idle(row: &Row, ui: crate::theme::UiColors) -> Option<AnyElemen
     })
 }
 
+/// A row's drag: the session, and the name its preview shows.
+fn row_drag(row: &Row) -> OverviewRowDrag {
+    OverviewRowDrag {
+        key: row.key,
+        title: match &row.name {
+            RowName::Shown(name) => name.clone().into(),
+            RowName::Private { group } => format!("a session in {group}").into(),
+        },
+    }
+}
+
+/// The preview a dragged row shows under the pointer, recording the drag so
+/// the columns can offer where it may land.
+fn row_drag_preview(
+    app: gpui::WeakEntity<SplitlaneApp>,
+) -> impl Fn(
+    &OverviewRowDrag,
+    gpui::Point<gpui::Pixels>,
+    &mut Window,
+    &mut gpui::App,
+) -> gpui::Entity<crate::pane_drag::TabDragPreview>
++ 'static {
+    move |drag, _, _, cx| {
+        let key = drag.key;
+        let _ = app.update(cx, |app, _| {
+            if let Some(state) = app.overview.as_mut() {
+                state.row_drag = Some(key);
+            }
+        });
+        cx.new(|_| crate::pane_drag::TabDragPreview {
+            title: drag.title.clone(),
+            icon: SharedString::from("icons/terminal.svg"),
+        })
+    }
+}
+
+/// `⌘⏎` as this platform writes it.
+fn beside_chord() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "\u{2318}\u{23ce}"
+    } else {
+        "Ctrl+Enter"
+    }
+}
+
 /// Reads the width its parent was laid out at, without taking any room, so
 /// a drag can start from what is on screen.
 fn width_probe(into: std::rc::Rc<std::cell::Cell<f32>>) -> impl IntoElement {
@@ -1142,6 +1316,11 @@ impl SplitlaneApp {
     ) -> AnyElement {
         let _ = window;
         let ui = crate::theme::ui_colors();
+        if !cx.has_active_drag()
+            && let Some(state) = self.overview.as_mut()
+        {
+            state.row_drag = None;
+        }
         let queue = self.overview_queue_now(cx);
         self.refresh_overview_peek(&queue, cx);
         let menu = self
@@ -1694,6 +1873,7 @@ impl SplitlaneApp {
                     .text_color(text_tone)
                     .children(row.text.clone()),
             )
+            .children(self.pane_marker(row.key, ui))
             .when_some(time, |el, time| {
                 el.child(
                     div()
@@ -1708,6 +1888,7 @@ impl SplitlaneApp {
             .animated_hover(move |style, delta| {
                 style.bg(lerp_color(ui.subtle.opacity(0.0), ui.subtle, delta));
             })
+            .on_drag(row_drag(row), row_drag_preview(cx.weak_entity()))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if event.click_count() > 1 {
                     this.overview_open_in_pane(key, window, cx);
@@ -1891,6 +2072,7 @@ impl SplitlaneApp {
                     })))
                     .children(chevron),
             )
+            .children(self.pane_marker(row.key, ui))
             .when(lead_waits, |el| {
                 el.child(
                     div()
@@ -1918,6 +2100,7 @@ impl SplitlaneApp {
             .animated_hover(move |style, delta| {
                 style.bg(lerp_color(resting, ui.subtle, delta));
             })
+            .on_drag(row_drag(row), row_drag_preview(cx.weak_entity()))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if event.click_count() > 1 {
                     this.overview_open_in_pane(key, window, cx);
@@ -2024,6 +2207,7 @@ impl SplitlaneApp {
             .animated_hover(move |style, delta| {
                 style.bg(lerp_color(resting, ui.subtle, delta));
             })
+            .on_drag(row_drag(row), row_drag_preview(cx.weak_entity()))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if event.click_count() > 1 {
                     this.overview_open_in_pane(key, window, cx);
@@ -2446,7 +2630,10 @@ impl SplitlaneApp {
             .capture_any_mouse_down(cx.listener(move |this, _: &gpui::MouseDownEvent, _, cx| {
                 this.overview_focus_pane(at, cx);
             }));
-        let column = column.size_full();
+        let column = column
+            .size_full()
+            .relative()
+            .children(self.overview_drop_zones(key, place, ui, cx));
         Some(
             column
                 .child(header)
