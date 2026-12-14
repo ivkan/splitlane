@@ -46,7 +46,14 @@ impl SplitlaneApp {
         let rows = self.files_visible_rows();
         let len = rows.len();
         match event.keystroke.key.as_str() {
-            "escape" => self.close_files_sidebar(cx),
+            "escape" => {
+                let in_column = self.overview_files_owner().is_some();
+                self.close_files_sidebar(cx);
+                // The tree's focus went with it; the queue takes the keys back.
+                if in_column {
+                    self.overview_focus.focus(window, cx);
+                }
+            }
             "enter" | "space" if len > 0 => {
                 let selected = self.files_selected.min(len - 1);
                 let row = rows[selected];
@@ -71,7 +78,12 @@ impl SplitlaneApp {
                 self.files_selected = len - 1;
                 cx.notify();
             }
-            _ => {}
+            _ => return,
+        }
+        // Handled here, so the screen around the tree - the Overview's queue,
+        // which walks on the same arrows - does not act on it too.
+        if !event.keystroke.modifiers.modified() {
+            cx.stop_propagation();
         }
     }
 

@@ -8,6 +8,12 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ### Added
 
+- **A session's files, inside its column in the Overview.** `Files` in the
+  column's header opens the tree of that session's own directory - its
+  worktree, if it has one - beside its terminal. A file picked there opens
+  in your editor, or in the system's app for the rest; `Esc` closes the tree.
+  Beside another session, `Files` and `Review diff` show only their icons,
+  leaving the session's name its room.
 - **A terminal from the Overview's new-session card.** `Terminal` sits after
   the agents; type a command to run in it, or nothing for an idle shell. A
   shell at its prompt stays in the queue, under Idle, while it is open on

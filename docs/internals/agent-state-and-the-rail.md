@@ -1802,6 +1802,19 @@ the head of the queue, where the filter and `+` already are. It opens the same
 column or, with `⌘`, beside it, rather than focusing its pane: that took the
 person out of the Overview to a layout they had not asked for.
 
+**A session's files open inside its column.** The docked Files panel roots
+on the project on screen, and with two sessions side by side - from two
+projects, or two worktrees of one - there is no one project on screen. So in
+the Overview the tree opens from a column's header, roots on that session's
+own directory, and draws inside the column, beside its terminal, where it
+cannot be read as the other session's. It is still the app's one tree: opened
+from the other column it moves there, and it closes with its column, when the
+column takes another session, and when the Overview closes, rather than
+reappearing docked at the window's edge. The Overview has no pane to open a
+file in, so a picked file goes where its context menu would send it: the
+editor for source, the system's app for the rest. The tree's keys stop at the
+tree, since the queue around it walks on the same arrows.
+
 **A dragged row offers only what it can do.** With one column open it offers
 "replace" over most of it and "open beside" over its right part; with two it
 offers "replace" on each and nothing beside, since a third column would be too
