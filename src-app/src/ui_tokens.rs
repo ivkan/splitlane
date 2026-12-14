@@ -326,6 +326,8 @@ pub mod overview {
     /// The mark on a row that says which column its session is open in.
     pub const MARKER_W: Pixels = px(14.);
     pub const MARKER_H: Pixels = px(10.);
+    /// The picture over the right side's hint when no session is open.
+    pub const EMPTY_ICON: Pixels = px(28.);
     /// The filter's menu: room for a group's name beside `names private`.
     pub const FILTER_MENU: Pixels = px(248.);
     /// Where what is under a selected row starts: past its dot and mark,

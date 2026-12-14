@@ -130,7 +130,8 @@ press `⌘⏎` (`Ctrl+Enter` on Linux and Windows) on the row the arrows brought
 you to, and it opens beside the one you were in. A click on a row replaces the
 session in the column with the brighter border; a click inside a column makes
 it that one. The `×` in a column's header closes the column, not the session:
-it goes on, and stays in the queue. A row can also be dragged onto the sessions: with
+it goes on, and stays in the queue; with none open, the place stays and says
+how to fill it. A row can also be dragged onto the sessions: with
 one open, drop it on most of the column to replace it or on its right part to
 open it beside; with two, drop it on the one to replace. A small frame on a
 row says which column its session is open in. Drag the grip between the queue and the sessions,

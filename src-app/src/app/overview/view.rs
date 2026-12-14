@@ -1041,6 +1041,63 @@ fn shells_beside_idle(row: &Row, ui: crate::theme::UiColors) -> Option<AnyElemen
     })
 }
 
+/// The right side with no session open.
+fn empty_pane(ui: crate::theme::UiColors) -> AnyElement {
+    let key = |chord: &'static str, what: &'static str| {
+        div()
+            .flex()
+            .gap(tok::space::SM)
+            .child(
+                div()
+                    .font_family(tok::font::MONO)
+                    .text_color(ui.text_secondary)
+                    .child(chord),
+            )
+            .child(what)
+    };
+    div()
+        .flex_1()
+        .h_full()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap(tok::space::LG)
+        .rounded(tok::radius::PANEL)
+        .border_1()
+        .border_dashed()
+        .border_color(ui.border)
+        .child(
+            gpui::svg()
+                .size(tok::overview::EMPTY_ICON)
+                .path("icons/terminal.svg")
+                .text_color(ui.faint),
+        )
+        .child(
+            div()
+                .text_size(tok::text::BODY)
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .text_color(ui.text_secondary)
+                .child("No session open"),
+        )
+        .child(
+            div()
+                .text_size(tok::text::CONTROL)
+                .text_color(ui.muted)
+                .child("Select a session in the queue to open it here."),
+        )
+        .child(
+            div()
+                .flex()
+                .gap(tok::space::XL)
+                .text_size(tok::text::CAPTION)
+                .text_color(ui.muted)
+                .child(key(beside_chord(), "or drag a row: two side by side")),
+        )
+        .into_any_element()
+}
+
 /// A row's drag: the session, and the name its preview shows.
 fn row_drag(row: &Row) -> OverviewRowDrag {
     OverviewRowDrag {
@@ -1515,10 +1572,10 @@ impl SplitlaneApp {
         // its minimum. After, the queue keeps the width it was dragged to.
         // A set width, not a grown one: a flex item's basis wins over its
         // width, so the queue takes no part in growing once it has one.
-        let queue_card = match (sizes.queue_w, columns.is_empty(), side_by_side) {
-            (Some(w), false, _) => queue_card.flex_none().w(px(w)),
-            (None, false, true) => queue_card.flex_none().w(tok::overview::QUEUE_MIN),
-            _ => queue_card.flex_1(),
+        let queue_card = match (sizes.queue_w, side_by_side) {
+            (Some(w), _) => queue_card.flex_none().w(px(w)),
+            (None, true) => queue_card.flex_none().w(tok::overview::QUEUE_MIN),
+            (None, false) => queue_card.flex_1(),
         };
         let columns_w = sizes.columns_w.get();
         let mut area = div()
@@ -1534,6 +1591,16 @@ impl SplitlaneApp {
             area.flex_1()
         };
         let divider_w = f32::from(tok::overview::DIVIDER);
+        // With none open the place stays, saying how to fill it, rather than
+        // the queue taking the room and moving under the pointer.
+        if columns.is_empty() {
+            area = area
+                .child(empty_pane(ui))
+                .drag_over::<OverviewRowDrag>(move |style, _, _, _| style.bg(ui.subtle))
+                .on_drop(cx.listener(|this, drag: &OverviewRowDrag, _, cx| {
+                    this.overview_drop_row(drag.key, 0, false, cx);
+                }));
+        }
         let mut columns = columns.into_iter();
         if let Some(first) = columns.next() {
             let first = div().h_full().min_w_0().child(first);
@@ -1551,7 +1618,6 @@ impl SplitlaneApp {
                 .child(self.overview_divider(Divider::Columns, ui, cx))
                 .child(div().flex_1().h_full().min_w_0().child(column));
         }
-        let has_columns = !pane_keys.is_empty();
 
         div()
             .size_full()
@@ -1579,10 +1645,8 @@ impl SplitlaneApp {
                         }),
                     )
                     .child(queue_card)
-                    .when(has_columns, |row| {
-                        row.child(self.overview_divider(Divider::Queue, ui, cx))
-                            .child(area)
-                    }),
+                    .child(self.overview_divider(Divider::Queue, ui, cx))
+                    .child(area),
             )
             .into_any_element()
     }
