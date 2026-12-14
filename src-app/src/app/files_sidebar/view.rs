@@ -52,14 +52,18 @@ impl SplitlaneApp {
     /// above and in the same column, so this row said the same word twice; the
     /// design spends it on the count instead - the one fact about the tree that
     /// is not visible in the tree.
+    /// `root` is shown under the title in an Overview column, where the tree
+    /// is one session's and which directory that is - a worktree, say - is
+    /// worth a line.
     pub(super) fn files_sidebar_header(
         &self,
         ui: crate::theme::UiColors,
+        root: Option<SharedString>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let hover_background = crate::app::constants::sidebar_tab_hover_background();
         let changed = self.files_changed_count();
-        div()
+        let title = div()
             .flex()
             .flex_row()
             .items_center()
@@ -105,8 +109,28 @@ impl SplitlaneApp {
                         cx.stop_propagation();
                     }))
                     .child("×"),
-            )
-            .into_any_element()
+            );
+        match root {
+            None => title.into_any_element(),
+            Some(root) => div()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .pb(tok::space::MD)
+                .border_b_1()
+                .border_color(ui.divider)
+                .child(title)
+                .child(
+                    div()
+                        .px(tok::space::XL)
+                        .truncate()
+                        .font_family(tok::font::MONO)
+                        .text_size(tok::mono::LABEL)
+                        .text_color(ui.muted)
+                        .child(root),
+                )
+                .into_any_element(),
+        }
     }
 
     /// The design's footer: the `UNCOMMITTED` label, the diffstat, and the

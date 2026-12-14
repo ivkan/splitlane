@@ -1941,8 +1941,10 @@ impl Render for SplitlaneApp {
             / crate::app::sessions_sidebar::SESSIONS_SIDEBAR_WIDTH.max(1.))
         .clamp(0., 1.);
         let files_sidebar_width = self.rendered_files_sidebar_width(window);
-        let files_sidebar_mounted =
-            self.files_sidebar_open || self.files_sidebar_animation.is_some();
+        // A tree open in an Overview column draws there, not at the edge.
+        let files_sidebar_mounted = (self.files_sidebar_open
+            || self.files_sidebar_animation.is_some())
+            && self.overview_files_owner().is_none();
         let files_sidebar_opacity = (files_sidebar_width
             / crate::app::files_sidebar::FILES_SIDEBAR_WIDTH.max(1.))
         .clamp(0., 1.);
@@ -2157,7 +2159,10 @@ impl Render for SplitlaneApp {
                     self.command_palette.is_some(),
                     Some(&self.command_palette_focus),
                 ),
-                (files_sidebar_mounted, Some(&self.files_focus)),
+                (
+                    files_sidebar_mounted || self.overview_files_owner().is_some(),
+                    Some(&self.files_focus),
+                ),
                 (
                     sessions_sidebar_mounted,
                     Some(&self.agent_sessions.sessions_focus),

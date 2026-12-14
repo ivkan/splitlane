@@ -293,6 +293,13 @@ pub mod group {
 pub mod overview {
     use super::*;
 
+    /// A session's files, inside its column: narrower than the docked
+    /// panel, since the terminal beside it shares the column.
+    pub const FILES_W: Pixels = px(248.);
+    /// What the files give way to in a narrow column: the terminal keeps
+    /// room for a readable line, and the tree keeps room for a name.
+    pub const FILES_MIN: Pixels = px(140.);
+    pub const SCREEN_MIN: Pixels = px(180.);
     /// A row that needs the reader, in Needs you or Finished.
     pub const ROW: Pixels = px(40.);
     /// A row of Working or Idle, a step quieter than the rows above it.

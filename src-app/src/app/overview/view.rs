@@ -76,6 +76,9 @@ pub(crate) struct OverviewState {
     /// in flight but not of what, and the columns draw their drop zones only
     /// for this one, so the row's drag records it and render clears it.
     row_drag: Option<SessionKey>,
+    /// The column the Files tree is open in. The tree itself is the app's
+    /// one tree; see `overview::files`.
+    pub(crate) files: Option<SessionKey>,
 }
 
 /// A row of the queue, dragged onto the sessions on the right.
@@ -176,6 +179,11 @@ impl SplitlaneApp {
 
     /// Leave the Overview for the project that was showing before it.
     pub(crate) fn close_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // A session's tree leaves with its column rather than reappearing
+        // docked at the window's edge.
+        if self.overview_files_owner().is_some() {
+            self.close_files_sidebar(cx);
+        }
         self.overview = None;
         if let Some(ws) = self.workspaces.get_mut(self.active_idx) {
             ws.focus_first(window, cx);
@@ -1606,6 +1614,7 @@ impl SplitlaneApp {
             }
             None => (Vec::new(), 0),
         };
+        self.overview_files_follow(&pane_keys, cx);
         let side_by_side = pane_keys.len() > 1;
         let columns: Vec<AnyElement> = pane_keys
             .iter()
@@ -2524,6 +2533,7 @@ impl SplitlaneApp {
             SessionKey::Pane(_) => None,
         };
         let state = fact.state;
+        let files_open = self.overview_files_owner() == Some(key);
         let unread = fact.unread_secs.is_some();
         let name = fact.name.clone();
         let at = place.at;
@@ -2553,109 +2563,167 @@ impl SplitlaneApp {
                 .child(label)
         };
 
-        let header =
-            div()
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(tok::space::LG)
-                .py(tok::space::MD)
-                .pl(tok::space::XL)
-                .pr(tok::space::LG)
-                .bg(ui.slot_header)
-                .border_b_1()
-                .border_color(ui.divider)
-                .child(mark_tag(project_mark(&project), ui))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(tok::text::TITLE)
-                                .font_weight(gpui::FontWeight::MEDIUM)
-                                .text_color(ui.text)
-                                .child(name),
-                        )
-                        .child(
-                            div()
-                                .min_w_0()
-                                .overflow_hidden()
-                                .flex()
-                                .items_center()
-                                .gap(tok::space::SM)
-                                .text_size(tok::text::CAPTION)
-                                .text_color(ui.muted)
-                                .whitespace_nowrap()
-                                // In a narrow column the buttons keep their
-                                // room and this line gives way, cut at its
-                                // edge rather than drawn under them. Not an
-                                // ellipsis: a truncated child in this row
-                                // was laid out at no width at all.
-                                .child(sub)
-                                .child(state_dot(
-                                    key_id("overview-detail-dot", key),
-                                    state,
-                                    unread,
-                                    ui,
-                                ))
-                                .child(state_word(state)),
-                        ),
-                )
-                .child(
-                    button("overview-open-in-pane", "Open in pane").on_click(cx.listener(
-                        move |this, _: &ClickEvent, window, cx| {
-                            this.overview_open_in_pane(key, window, cx);
-                        },
-                    )),
-                )
-                .when(is_repo, |header| {
-                    header.child(button("overview-review-diff", "Review diff").on_click(
-                        cx.listener(move |this, _: &ClickEvent, window, cx| {
-                            this.close_overview(window, cx);
-                            this.open_container_diff_surface(ws_idx, cx);
-                        }),
-                    ))
-                })
-                .when_some(stop_thread, |header, thread_id| {
-                    header.child(
-                        button("overview-stop", "Stop")
-                            .tooltip(crate::ui_primitives::text_tooltip("Stop this turn"))
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                this.overview_interrupt(thread_id, cx);
-                            })),
+        let header = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(tok::space::LG)
+            .py(tok::space::MD)
+            .pl(tok::space::XL)
+            .pr(tok::space::LG)
+            .bg(ui.slot_header)
+            .border_b_1()
+            .border_color(ui.divider)
+            .child(mark_tag(project_mark(&project), ui))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(tok::text::TITLE)
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(ui.text)
+                            .child(name),
                     )
-                })
-                // Closes the column, not the session: it goes on, and stays
-                // in the queue.
-                .child(
-                    div()
-                        .id(key_id("overview-close-pane", key))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .size(tok::row::SEARCH)
-                        .rounded(tok::radius::CONTROL)
-                        .cursor_pointer()
-                        .hover(|style| style.bg(ui.subtle))
-                        .tooltip(crate::ui_primitives::text_tooltip(
-                            "Close - the session goes on",
-                        ))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .flex()
+                            .items_center()
+                            .gap(tok::space::SM)
+                            .text_size(tok::text::CAPTION)
+                            .text_color(ui.muted)
+                            .whitespace_nowrap()
+                            // In a narrow column the buttons keep their
+                            // room and this line gives way, cut at its
+                            // edge rather than drawn under them. Not an
+                            // ellipsis: a truncated child in this row
+                            // was laid out at no width at all.
+                            .child(sub)
+                            .child(state_dot(
+                                key_id("overview-detail-dot", key),
+                                state,
+                                unread,
+                                ui,
+                            ))
+                            .child(state_word(state)),
+                    ),
+            )
+            .child(
+                div()
+                    .id(key_id("overview-files", key))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(tok::space::SM)
+                    .h(tok::row::SEARCH)
+                    .px(tok::space::MD)
+                    .rounded(tok::radius::CONTROL)
+                    .border_1()
+                    .border_color(if files_open {
+                        ui.focus_border
+                    } else {
+                        ui.border
+                    })
+                    .when(files_open, |files| files.bg(ui.subtle))
+                    .text_size(tok::text::CONTROL)
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(ui.text)
+                    .cursor_pointer()
+                    .hover(|style| style.bg(ui.subtle))
+                    .tooltip(crate::ui_primitives::text_tooltip(if files_open {
+                        "Hide this session's files"
+                    } else {
+                        "This session's files"
+                    }))
+                    .child(
+                        gpui::svg()
+                            .size(tok::mono::LABEL)
+                            .path("icons/folder.svg")
+                            .text_color(ui.text),
+                    )
+                    // Two columns side by side keep their room for the
+                    // session: the folder alone says it.
+                    .when(place.current.is_none(), |files| files.child("Files"))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.overview_toggle_files(key, cx);
+                        if this.files_sidebar_open {
+                            this.files_focus.focus(window, cx);
+                        }
+                        cx.stop_propagation();
+                    })),
+            )
+            .child(
+                button("overview-open-in-pane", "Open in pane").on_click(cx.listener(
+                    move |this, _: &ClickEvent, window, cx| {
+                        this.overview_open_in_pane(key, window, cx);
+                    },
+                )),
+            )
+            .when(is_repo, |header| {
+                // Beside another session the icon says it, leaving the
+                // column's name its room.
+                let review = if place.current.is_some() {
+                    button("overview-review-diff", "")
+                        .px(tok::space::MD)
+                        .tooltip(crate::ui_primitives::text_tooltip("Review diff"))
                         .child(
                             gpui::svg()
                                 .size(tok::mono::LABEL)
-                                .path("icons/close.svg")
-                                .text_color(ui.muted),
+                                .path("icons/diff-plus-minus.svg")
+                                .text_color(ui.text),
                         )
+                } else {
+                    button("overview-review-diff", "Review diff")
+                };
+                header.child(review.on_click(cx.listener(
+                    move |this, _: &ClickEvent, window, cx| {
+                        this.close_overview(window, cx);
+                        this.open_container_diff_surface(ws_idx, cx);
+                    },
+                )))
+            })
+            .when_some(stop_thread, |header, thread_id| {
+                header.child(
+                    button("overview-stop", "Stop")
+                        .tooltip(crate::ui_primitives::text_tooltip("Stop this turn"))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.overview_close_pane(at, cx);
-                            cx.stop_propagation();
+                            this.overview_interrupt(thread_id, cx);
                         })),
-                );
+                )
+            })
+            // Closes the column, not the session: it goes on, and stays
+            // in the queue.
+            .child(
+                div()
+                    .id(key_id("overview-close-pane", key))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(tok::row::SEARCH)
+                    .rounded(tok::radius::CONTROL)
+                    .cursor_pointer()
+                    .hover(|style| style.bg(ui.subtle))
+                    .tooltip(crate::ui_primitives::text_tooltip(
+                        "Close - the session goes on",
+                    ))
+                    .child(
+                        gpui::svg()
+                            .size(tok::mono::LABEL)
+                            .path("icons/close.svg")
+                            .text_color(ui.muted),
+                    )
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.overview_close_pane(at, cx);
+                        cx.stop_propagation();
+                    })),
+            );
 
         // The session's own terminal view rather than a picture of it. No
         // pane draws while the Overview is open, so this is the view's only
@@ -2681,6 +2749,7 @@ impl SplitlaneApp {
             .items_end()
             .overflow_x_scroll()
             .overflow_y_hidden();
+        let files = files_open.then(|| self.render_files_in_column(cx));
         let screen = match live {
             Some(live) => {
                 let grid = div().flex_none();
@@ -2817,7 +2886,23 @@ impl SplitlaneApp {
         Some(
             column
                 .child(header)
-                .child(screen)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .flex()
+                        .flex_row()
+                        .children(files)
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(tok::overview::SCREEN_MIN)
+                                .h_full()
+                                .flex()
+                                .flex_col()
+                                .child(screen),
+                        ),
+                )
                 .child(footer)
                 .children(drop_zones)
                 .into_any_element(),
