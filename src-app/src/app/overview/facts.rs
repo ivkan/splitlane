@@ -141,6 +141,29 @@ impl SplitlaneApp {
                     let Some(command) =
                         crate::app::running_census::thread_shell_command(thread, now)
                     else {
+                        // At its prompt it needs nobody, so it is not in the
+                        // queue - unless it is open on the right, where a
+                        // terminal just started from the Overview is: it is
+                        // an idle row then, rather than a column that closes
+                        // because its session has no row.
+                        let open = self.overview.as_ref().is_some_and(|state| {
+                            state.panes.keys().contains(&SessionKey::Surface(thread.id))
+                        });
+                        if open {
+                            facts.push(SessionFact {
+                                key: SessionKey::Surface(thread.id),
+                                ws_idx,
+                                rail_rank,
+                                name: session_name(thread),
+                                kind: SessionKind::Shell { command: None },
+                                state: FactState::Idle,
+                                state_secs: None,
+                                unread_secs: None,
+                                opened_by: self.overview_opener(thread),
+                                text: None,
+                                background_shells: 0,
+                            });
+                        }
                         continue;
                     };
                     facts.push(SessionFact {

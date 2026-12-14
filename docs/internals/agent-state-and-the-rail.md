@@ -1882,6 +1882,14 @@ their own branch makes it first and the row waits as starting. While the
 card is open the queue's keys are off: a digit typed into the task must not
 answer the selected session.
 
+**A terminal is one of the card's choices, after the agents.** With it the
+field asks for a command instead of a task, typed into the shell once it
+starts, and empty for a shell at its prompt. A shell at its prompt needs
+nobody and is not in the queue, so one just started from the card would have
+had no row, and its column, which keeps only sessions the queue knows, would
+have closed as it opened. While it is open on the right it is an idle row;
+closed there, it goes back to being only in its project.
+
 **General is a folder of its own, always last.** A session that belongs to
 no project still needs a folder, and the home directory is the wrong one:
 an agent started there can read everything the person has. So

@@ -142,7 +142,8 @@ opens on the right, beside the one you are in with `⌘⏎` or a `⌘`-click. Th
 above the queue shows one group or one project. The **+** beside it (also
 `⌘N` while the Overview is open) starts a session: pick the project - the
 one the menu shows, or the selected row's, is already picked - and the
-agent, type what it should do if you like, and press `⏎`. The session starts
+agent - or `Terminal`, for a shell with no agent and the command to run in
+it, if any - type what it should do if you like, and press `⏎`. The session starts
 without taking a pane and is selected, so you are looking at it at once.
 While the Overview is open
 the rail lists only the projects with something going on; a click on one

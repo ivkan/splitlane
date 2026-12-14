@@ -8,6 +8,10 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ### Added
 
+- **A terminal from the Overview's new-session card.** `Terminal` sits after
+  the agents; type a command to run in it, or nothing for an idle shell. A
+  shell at its prompt stays in the queue, under Idle, while it is open on
+  the right.
 - **Go to project or session in the Overview's header.** It opens `⌘K`,
   and a session picked there while the Overview is open opens on the right
   instead of taking you to its pane; with `⌘⏎` it opens beside.
