@@ -6,6 +6,13 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **An agent idle beside a background command is in the Overview's Working,**
+  saying `idle · 1 shell` and how long since its turn ended, as its rail row
+  does. It was an ordinary idle row, and left the Overview after a day while
+  the command still ran.
+
 ## [0.6.0] - 2026-12-14
 
 ### Added

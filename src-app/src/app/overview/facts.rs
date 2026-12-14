@@ -111,6 +111,7 @@ impl SplitlaneApp {
                     state_secs,
                     unread_secs: None,
                     opened_by: None,
+                    background_shells: 0,
                     text: match state {
                         FactState::Waiting => Some(
                             session
@@ -155,6 +156,7 @@ impl SplitlaneApp {
                         unread_secs: None,
                         opened_by: self.overview_opener(thread),
                         text: None,
+                        background_shells: 0,
                     });
                     continue;
                 }
@@ -186,6 +188,7 @@ impl SplitlaneApp {
                         .finished_unseen
                         .map(|mark| mark.at.elapsed().as_secs()),
                     opened_by: self.overview_opener(thread),
+                    background_shells: thread.rail.shells_beside_idle(thread.status),
                     text: match state {
                         FactState::Waiting => Some(
                             thread

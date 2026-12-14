@@ -917,6 +917,20 @@ pass, the second because the status file of a process that is not running is
 never opened. It is a property of an idle session: under any other word it is
 reported as zero.
 
+**In the Overview such a session is in Working, and its dot stays idle.** The
+Overview first read only the session's state, so the row went to Idle with
+nothing to tell it from an agent at rest, while the rail beside it said
+`idle · 1 shell`. A session that is idle for a day leaves the Overview, so a
+background command that never ended (a wait loop for a file that never came,
+seen running for more than a day) was not shown anywhere in it. Working is
+where it belongs because of what it asks of a person: nothing yet, and it is
+not done. A section of its own would be a fifth heading that asks the same
+thing as Working, and the row would move between them each time the agent
+woke. It keeps the rail's order like every row of Working, and says
+`idle · 1 shell · 6 min`, the time counted from the end of the turn. In a
+coordinator's summary it counts as working. The thin rail's project dot does
+not change: the state is still idle.
+
 ### What each colour means
 
 Four hues carry state, and each means one thing:
