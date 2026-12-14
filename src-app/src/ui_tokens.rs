@@ -314,6 +314,15 @@ pub mod overview {
     pub const QUEUE_MIN: Pixels = px(420.);
     /// The selected session's side, when the window has room for it.
     pub const DETAIL: Pixels = px(640.);
+    /// The narrowest a session's column may be dragged: room for a prompt
+    /// and a line of output.
+    pub const PANE_MIN: Pixels = px(320.);
+    /// The gap between the queue and a column, or between two columns, and
+    /// the grab zone in it.
+    pub const DIVIDER: Pixels = px(10.);
+    /// The grip drawn in a divider's middle, so the grab zone is findable.
+    pub const GRIP_W: Pixels = px(2.);
+    pub const GRIP_H: Pixels = px(32.);
     /// The filter's menu: room for a group's name beside `names private`.
     pub const FILTER_MENU: Pixels = px(248.);
     /// Where what is under a selected row starts: past its dot and mark,

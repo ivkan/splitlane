@@ -22,6 +22,7 @@ use crate::app::overview::model::{
     self, Bracket, CoordinatorGroup, Entry, FactState, HeldPlace, OverviewFilter, OverviewQueue,
     Row, RowName, Section, SessionKey,
 };
+use crate::app::overview::panes::{self, Divider, DividerDrag};
 use crate::app::waiting::WaitingStop;
 use crate::ui_primitives::{AnimatedHoverExt, lerp_color};
 use crate::ui_tokens as tok;
@@ -65,6 +66,8 @@ pub(crate) struct OverviewState {
     peek: Option<Peek>,
     /// The sessions open on the right, one or two side by side.
     pub(crate) panes: crate::app::overview::panes::OverviewPanes,
+    /// A divider under the pointer, while it is held.
+    divider_drag: Option<crate::app::overview::panes::DividerDrag>,
 }
 
 /// Where a session's column stands on the right.
@@ -274,6 +277,113 @@ impl SplitlaneApp {
                 state.held = None;
                 cx.notify();
             }
+        }
+    }
+
+    /// A divider: the queue's against the columns, or the one between two
+    /// columns. A grip in its middle lights under the pointer, as a pane
+    /// divider's does, so it is found before it is grabbed.
+    fn overview_divider(
+        &self,
+        divider: Divider,
+        ui: crate::theme::UiColors,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let group: SharedString = match divider {
+            Divider::Queue => "overview-divider-queue".into(),
+            Divider::Columns => "overview-divider-columns".into(),
+        };
+        let hover = ui.accent_border;
+        div()
+            .id(group.clone())
+            .group(group.clone())
+            .flex_none()
+            .w(tok::overview::DIVIDER)
+            .h_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_col_resize()
+            .child(
+                div()
+                    .w(tok::overview::GRIP_W)
+                    .h(tok::overview::GRIP_H)
+                    .rounded(tok::radius::BADGE)
+                    .bg(ui.border_hover)
+                    .group_hover(group, move |style| style.bg(hover)),
+            )
+            .on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                    let sizes = &this.overview_sizes;
+                    let start_value = match divider {
+                        Divider::Queue => sizes.queue_w.unwrap_or(sizes.queue_seen.get()),
+                        Divider::Columns => sizes.left_share.unwrap_or(0.5),
+                    };
+                    if let Some(state) = this.overview.as_mut() {
+                        state.divider_drag = Some(DividerDrag {
+                            divider,
+                            start_x: f32::from(event.position.x),
+                            start_value,
+                        });
+                    }
+                    cx.stop_propagation();
+                }),
+            )
+            .into_any_element()
+    }
+
+    fn overview_divider_move(
+        &mut self,
+        event: &gpui::MouseMoveEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(drag) = self.overview.as_ref().and_then(|state| state.divider_drag) else {
+            return;
+        };
+        if event.pressed_button != Some(gpui::MouseButton::Left) {
+            self.overview_divider_release(cx);
+            return;
+        }
+        let delta = f32::from(event.position.x) - drag.start_x;
+        let columns = self
+            .overview
+            .as_ref()
+            .map_or(0, |state| state.panes.keys().len());
+        let divider_w = f32::from(tok::overview::DIVIDER);
+        let pane_min = f32::from(tok::overview::PANE_MIN);
+        let sizes = &mut self.overview_sizes;
+        match drag.divider {
+            Divider::Queue => {
+                sizes.queue_w = Some(panes::dragged_queue_width(
+                    drag.start_value,
+                    delta,
+                    sizes.row_w.get(),
+                    columns,
+                    f32::from(tok::overview::QUEUE_MIN),
+                    pane_min,
+                    divider_w,
+                ));
+            }
+            Divider::Columns => {
+                sizes.left_share = Some(panes::dragged_left_share(
+                    drag.start_value,
+                    delta,
+                    sizes.columns_w.get(),
+                    pane_min,
+                    divider_w,
+                ));
+            }
+        }
+        cx.notify();
+    }
+
+    fn overview_divider_release(&mut self, cx: &mut Context<Self>) {
+        if let Some(state) = self.overview.as_mut()
+            && state.divider_drag.take().is_some()
+        {
+            cx.notify();
         }
     }
 
@@ -802,6 +912,17 @@ fn shells_beside_idle(row: &Row, ui: crate::theme::UiColors) -> Option<AnyElemen
     })
 }
 
+/// Reads the width its parent was laid out at, without taking any room, so
+/// a drag can start from what is on screen.
+fn width_probe(into: std::rc::Rc<std::cell::Cell<f32>>) -> impl IntoElement {
+    gpui::canvas(
+        move |bounds, _, _| into.set(f32::from(bounds.size.width)),
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .size_full()
+}
+
 /// A row's last lines, under it: verbatim, in the terminal's font, with no
 /// frame of their own, so they read as the session's output and not as
 /// another control. A waiting row's whole question comes first, wrapped.
@@ -1156,7 +1277,6 @@ impl SplitlaneApp {
         }
 
         let queue_card = div()
-            .flex_1()
             .min_w(tok::overview::QUEUE_MIN)
             .h_full()
             .flex()
@@ -1207,12 +1327,52 @@ impl SplitlaneApp {
                 self.render_overview_detail(*key, place, ui, cx)
             })
             .collect();
-        // Two sessions take the room; the queue keeps the width it needs.
-        let queue_card = if side_by_side {
-            queue_card.flex_none().w(tok::overview::QUEUE_MIN)
-        } else {
-            queue_card
+        let sizes = self.overview_sizes.clone();
+        // The queue's width as drawn, for a drag of its divider to start from.
+        let queue_seen = sizes.queue_seen.clone();
+        let queue_card = queue_card.relative().child(width_probe(queue_seen));
+        // Until a divider is dragged: one session takes the width a session
+        // needs and the queue the rest; two take the room and the queue keeps
+        // its minimum. After, the queue keeps the width it was dragged to.
+        // A set width, not a grown one: a flex item's basis wins over its
+        // width, so the queue takes no part in growing once it has one.
+        let queue_card = match (sizes.queue_w, columns.is_empty(), side_by_side) {
+            (Some(w), false, _) => queue_card.flex_none().w(px(w)),
+            (None, false, true) => queue_card.flex_none().w(tok::overview::QUEUE_MIN),
+            _ => queue_card.flex_1(),
         };
+        let columns_w = sizes.columns_w.get();
+        let mut area = div()
+            .relative()
+            .h_full()
+            .min_w_0()
+            .flex()
+            .flex_row()
+            .child(width_probe(sizes.columns_w.clone()));
+        area = if sizes.queue_w.is_none() && !side_by_side {
+            area.w(tok::overview::DETAIL).flex_shrink_1()
+        } else {
+            area.flex_1()
+        };
+        let divider_w = f32::from(tok::overview::DIVIDER);
+        let mut columns = columns.into_iter();
+        if let Some(first) = columns.next() {
+            let first = div().h_full().min_w_0().child(first);
+            let first = match (columns.len(), columns_w > 0.0) {
+                (1.., true) => {
+                    let share = sizes.left_share.unwrap_or(0.5);
+                    first.flex_none().w(px(share * (columns_w - divider_w)))
+                }
+                _ => first.flex_1(),
+            };
+            area = area.child(first);
+        }
+        for column in columns {
+            area = area
+                .child(self.overview_divider(Divider::Columns, ui, cx))
+                .child(div().flex_1().h_full().min_w_0().child(column));
+        }
+        let has_columns = !pane_keys.is_empty();
 
         div()
             .size_full()
@@ -1221,12 +1381,29 @@ impl SplitlaneApp {
             .on_key_down(cx.listener(Self::handle_overview_key_down))
             .child(
                 div()
+                    .relative()
                     .size_full()
                     .flex()
                     .flex_row()
-                    .gap(tok::space::MD)
+                    .child(width_probe(sizes.row_w.clone()))
+                    .on_mouse_move(cx.listener(Self::overview_divider_move))
+                    .on_mouse_up(
+                        gpui::MouseButton::Left,
+                        cx.listener(|this, _: &gpui::MouseUpEvent, _, cx| {
+                            this.overview_divider_release(cx);
+                        }),
+                    )
+                    .on_mouse_up_out(
+                        gpui::MouseButton::Left,
+                        cx.listener(|this, _: &gpui::MouseUpEvent, _, cx| {
+                            this.overview_divider_release(cx);
+                        }),
+                    )
                     .child(queue_card)
-                    .children(columns),
+                    .when(has_columns, |row| {
+                        row.child(self.overview_divider(Divider::Queue, ui, cx))
+                            .child(area)
+                    }),
             )
             .into_any_element()
     }
@@ -2269,10 +2446,7 @@ impl SplitlaneApp {
             .capture_any_mouse_down(cx.listener(move |this, _: &gpui::MouseDownEvent, _, cx| {
                 this.overview_focus_pane(at, cx);
             }));
-        let column = match place.current {
-            Some(_) => column.flex_1(),
-            None => column.w(tok::overview::DETAIL).flex_shrink_1(),
-        };
+        let column = column.size_full();
         Some(
             column
                 .child(header)

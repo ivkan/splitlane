@@ -130,7 +130,9 @@ press `⌘⏎` (`Ctrl+Enter` on Linux and Windows) on the row the arrows brought
 you to, and it opens beside the one you were in. A click on a row replaces the
 session in the column with the brighter border; a click inside a column makes
 it that one. The `×` in a column's header closes the column, not the session:
-it goes on, and stays in the queue. The menu
+it goes on, and stays in the queue. Drag the grip between the queue and the sessions,
+or between two sessions, to share the room differently; the Overview opens
+the way you left it. The menu
 above the queue shows one group or one project. The **+** beside it (also
 `⌘N` while the Overview is open) starts a session: pick the project - the
 one the menu shows, or the selected row's, is already picked - and the

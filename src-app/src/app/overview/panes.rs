@@ -114,6 +114,69 @@ impl OverviewPanes {
     }
 }
 
+/// How the right side is shared, kept while the Overview is closed so it
+/// opens as it was left.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct OverviewSizes {
+    /// The queue's width once a divider was dragged; until then it takes what
+    /// the columns leave.
+    pub(crate) queue_w: Option<f32>,
+    /// The left column's share of the room two columns have.
+    pub(crate) left_share: Option<f32>,
+    /// Widths read from the last frame, for a drag to start from.
+    pub(crate) row_w: std::rc::Rc<std::cell::Cell<f32>>,
+    pub(crate) queue_seen: std::rc::Rc<std::cell::Cell<f32>>,
+    pub(crate) columns_w: std::rc::Rc<std::cell::Cell<f32>>,
+}
+
+/// Which divider is being dragged, and from where.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct DividerDrag {
+    pub(crate) divider: Divider,
+    pub(crate) start_x: f32,
+    pub(crate) start_value: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Divider {
+    /// Between the queue and the first column.
+    Queue,
+    /// Between the two columns.
+    Columns,
+}
+
+/// The queue's width after a drag of `delta`, leaving every open column its
+/// minimum.
+pub(crate) fn dragged_queue_width(
+    start: f32,
+    delta: f32,
+    row_w: f32,
+    columns: usize,
+    queue_min: f32,
+    pane_min: f32,
+    divider: f32,
+) -> f32 {
+    let room = row_w - columns as f32 * (pane_min + divider);
+    (start + delta).min(room).max(queue_min)
+}
+
+/// The left column's share after a drag of `delta` across `area_w`, the room
+/// both columns and the divider between them take.
+pub(crate) fn dragged_left_share(
+    start: f32,
+    delta: f32,
+    area_w: f32,
+    pane_min: f32,
+    divider: f32,
+) -> f32 {
+    let room = area_w - divider;
+    if room <= 2.0 * pane_min {
+        return 0.5;
+    }
+    let left = (start * room + delta).clamp(pane_min, room - pane_min);
+    left / room
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,6 +258,37 @@ mod tests {
         assert_eq!(panes.current(), Some(s(2)));
         panes.close(0);
         assert_eq!(panes.current(), None);
+    }
+
+    #[test]
+    fn the_queue_leaves_every_column_its_minimum() {
+        // 1400 wide, two columns of at least 320 with 10 px dividers.
+        let w = |start, delta| dragged_queue_width(start, delta, 1400.0, 2, 420.0, 320.0, 10.0);
+        assert_eq!(w(440.0, 100.0), 540.0);
+        assert_eq!(
+            w(440.0, 900.0),
+            1400.0 - 660.0,
+            "the columns keep their minimum"
+        );
+        assert_eq!(w(440.0, -300.0), 420.0, "the queue keeps its own");
+    }
+
+    #[test]
+    fn a_column_keeps_its_minimum() {
+        let share = |start, delta| dragged_left_share(start, delta, 1010.0, 320.0, 10.0);
+        assert_eq!(share(0.5, 0.0), 0.5);
+        assert_eq!(share(0.5, 100.0), 0.6);
+        assert_eq!(
+            share(0.5, 900.0),
+            0.68,
+            "the right column keeps 320 of 1000"
+        );
+        assert_eq!(share(0.5, -900.0), 0.32);
+        assert_eq!(
+            dragged_left_share(0.7, 50.0, 500.0, 320.0, 10.0),
+            0.5,
+            "no room: halves"
+        );
     }
 
     #[test]

@@ -13,6 +13,8 @@ Notable changes to Splitlane are recorded here. The format follows
   beside the session you were in. A click on a row replaces the session in
   the current column, the one with the brighter border, and `×` closes a
   column while its session goes on.
+- **The Overview's dividers can be dragged:** between the queue and the
+  sessions, and between two sessions. Each column keeps room for a prompt.
 
 ### Fixed
 

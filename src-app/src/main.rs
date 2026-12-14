@@ -1399,6 +1399,8 @@ struct SplitlaneApp {
     /// The project the Overview last started a session in, offered first the
     /// next time (`app::overview::new_session`).
     overview_last_project: Option<u64>,
+    /// How the Overview's right side was last shared, kept across closing it.
+    overview_sizes: crate::app::overview::panes::OverviewSizes,
     /// Sessions started from the Overview whose worktree is still being made,
     /// with the first message each is to be given once its terminal starts.
     overview_awaiting_worktree: std::collections::HashMap<u64, Option<String>>,

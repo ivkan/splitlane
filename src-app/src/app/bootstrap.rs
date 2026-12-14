@@ -1230,6 +1230,7 @@ impl SplitlaneApp {
             overview_focus: cx.focus_handle(),
             overview_scroll: gpui::ScrollHandle::new(),
             overview_last_project: None,
+            overview_sizes: Default::default(),
             overview_awaiting_worktree: std::collections::HashMap::new(),
             pending_exit: None,
             pending_exit_offers_keep: false,

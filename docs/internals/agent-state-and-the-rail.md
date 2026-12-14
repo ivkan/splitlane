@@ -1786,6 +1786,15 @@ owns this pane", and the pane's header, the diff, the file tree and port
 tracking all read the project that is active rather than the session's own.
 A pane holding another project's session would get none of them right.
 
+**The dividers keep what you set, not what the window was.** Until the queue's
+divider is dragged, one session takes the width a session needs and the queue
+the rest, and two share the room with the queue at its minimum. Once dragged,
+the queue keeps its width and the columns share what is left, the left one by
+the share its own divider was dragged to. Each column keeps 320 px, room for a
+prompt, and the queue its own minimum. The sizes live on the app, not on the
+open Overview, so it opens the way it was left; they are not yet saved across
+a restart.
+
 **A program on the main screen keeps its pane's size.** Claude Code in its
 default mode prints onto the main screen and redraws for each new width
 into the scrollback; a session widened for the Overview and narrowed
