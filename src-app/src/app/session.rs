@@ -231,6 +231,7 @@ impl SplitlaneApp {
             rail_width: Some(self.rail_width),
             files_width: Some(self.files_width),
             rail_active_only: self.rail_active_only,
+            overview: self.overview_session(),
             groups: saved_groups,
             // The newest reading, so the next launch has something to subtract
             // from instead of spending its first half hour unable to project.

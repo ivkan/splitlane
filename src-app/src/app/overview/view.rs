@@ -174,7 +174,82 @@ impl SplitlaneApp {
             self.overview_select(key, cx);
         }
         self.overview_focus.focus(window, cx);
+        self.save_session(cx);
         cx.notify();
+    }
+
+    /// The Overview as the session file keeps it, or nothing when there is
+    /// nothing to keep.
+    pub(crate) fn overview_session(&self) -> Option<splitlane_config::schema::OverviewSession> {
+        let surface = |key: SessionKey| match key {
+            SessionKey::Surface(id) => Some(id),
+            SessionKey::Pane(_) => None,
+        };
+        let (open, columns, current) = match self.overview.as_ref() {
+            Some(state) => {
+                let columns: Vec<u64> = state
+                    .panes
+                    .keys()
+                    .iter()
+                    .copied()
+                    .filter_map(surface)
+                    .collect();
+                let current = state
+                    .panes
+                    .current()
+                    .and_then(surface)
+                    .and_then(|id| columns.iter().position(|open| *open == id))
+                    .unwrap_or(0);
+                (true, columns, current)
+            }
+            None => (false, Vec::new(), 0),
+        };
+        let session = splitlane_config::schema::OverviewSession {
+            open,
+            columns,
+            current,
+            queue_width: self.overview_sizes.queue_w,
+            left_share: self.overview_sizes.left_share,
+        };
+        (session != Default::default()).then_some(session)
+    }
+
+    /// At launch: the Overview open again if it was open at quit, with the
+    /// sessions that are still here in the columns they were in.
+    pub(crate) fn restore_overview(
+        &mut self,
+        saved: splitlane_config::schema::OverviewSession,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !saved.open {
+            return;
+        }
+        self.open_overview(window, cx);
+        let kept: Vec<SessionKey> = saved
+            .columns
+            .iter()
+            .filter(|id| self.thread_by_id(**id).is_some())
+            .map(|id| SessionKey::Surface(*id))
+            .collect();
+        if kept.is_empty() {
+            return;
+        }
+        let panes = panes::OverviewPanes::restored(kept, saved.current);
+        let current = panes.current();
+        if let Some(state) = self.overview.as_mut() {
+            state.panes = panes;
+        }
+        if let Some(key) = current {
+            self.overview_select(key, cx);
+        }
+        // A selected row stays where it was selected, so it does not slide
+        // from under the pointer. At launch nothing is under the pointer, and
+        // a session still starting up would be held in Working after it
+        // settled to idle.
+        if let Some(state) = self.overview.as_mut() {
+            state.held = None;
+        }
     }
 
     /// Leave the Overview for the project that was showing before it.
@@ -188,6 +263,7 @@ impl SplitlaneApp {
         if let Some(ws) = self.workspaces.get_mut(self.active_idx) {
             ws.focus_first(window, cx);
         }
+        self.save_session(cx);
         cx.notify();
     }
 
@@ -262,6 +338,7 @@ impl SplitlaneApp {
             self.clear_unseen_mark(thread_id, cx);
             self.read_prompts_of(thread_id, cx);
         }
+        self.save_session(cx);
         cx.notify();
     }
 
@@ -330,6 +407,7 @@ impl SplitlaneApp {
             None => {
                 state.selected = None;
                 state.held = None;
+                self.save_session(cx);
                 cx.notify();
             }
         }
@@ -438,6 +516,7 @@ impl SplitlaneApp {
         if let Some(state) = self.overview.as_mut()
             && state.divider_drag.take().is_some()
         {
+            self.save_session(cx);
             cx.notify();
         }
     }
@@ -1636,7 +1715,25 @@ impl SplitlaneApp {
         // its minimum. After, the queue keeps the width it was dragged to.
         // A set width, not a grown one: a flex item's basis wins over its
         // width, so the queue takes no part in growing once it has one.
-        let queue_card = match (sizes.queue_w, side_by_side) {
+        // A width kept from a wider window, or from before a second column
+        // opened, gives the columns their minimum back.
+        let row_w = sizes.row_w.get();
+        let queue_w = sizes.queue_w.map(|w| {
+            if row_w > 0.0 {
+                panes::dragged_queue_width(
+                    w,
+                    0.0,
+                    row_w,
+                    pane_keys.len().max(1),
+                    f32::from(tok::overview::QUEUE_MIN),
+                    f32::from(tok::overview::PANE_MIN),
+                    f32::from(tok::overview::DIVIDER),
+                )
+            } else {
+                w
+            }
+        });
+        let queue_card = match (queue_w, side_by_side) {
             (Some(w), _) => queue_card.flex_none().w(px(w)),
             (None, true) => queue_card.flex_none().w(tok::overview::QUEUE_MIN),
             (None, false) => queue_card.flex_1(),

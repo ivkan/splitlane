@@ -1496,6 +1496,7 @@ mod tests {
             rail_width: None,
             files_width: None,
             rail_active_only: false,
+            overview: None,
             groups: Vec::new(),
         };
         assert_eq!(
@@ -1765,6 +1766,7 @@ mod tests {
             rail_width: None,
             files_width: None,
             rail_active_only: false,
+            overview: None,
             groups: Vec::new(),
         };
         assert_eq!(max_persisted_id(&session), 9_000_000);
