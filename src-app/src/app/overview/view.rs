@@ -63,6 +63,17 @@ pub(crate) struct OverviewState {
     /// The new-session card under the header's `+`, while it is open.
     pub(crate) new_session: Option<crate::app::overview::new_session::NewSession>,
     peek: Option<Peek>,
+    /// The sessions open on the right, one or two side by side.
+    pub(crate) panes: crate::app::overview::panes::OverviewPanes,
+}
+
+/// Where a session's column stands on the right.
+#[derive(Clone, Copy)]
+struct PanePlace {
+    at: usize,
+    /// Whether it is the current one, when there are two; `None` when it is
+    /// alone.
+    current: Option<bool>,
 }
 
 /// The last lines under one row, and the output they were read at.
@@ -213,6 +224,7 @@ impl SplitlaneApp {
             });
         if let Some(state) = self.overview.as_mut() {
             state.selected = Some(key);
+            state.panes.show(key);
             state.held = place.map(|stop| HeldPlace {
                 key,
                 section: stop.section,
@@ -225,6 +237,44 @@ impl SplitlaneApp {
             self.read_prompts_of(thread_id, cx);
         }
         cx.notify();
+    }
+
+    /// `⌘⏎`: open a session beside the one you are in, and move to it.
+    pub(crate) fn overview_open_beside(&mut self, key: SessionKey, cx: &mut Context<Self>) {
+        if let Some(state) = self.overview.as_mut() {
+            state.panes.beside(key);
+        }
+        self.overview_select(key, cx);
+    }
+
+    /// Make a column current, as a click inside it does: the queue selects
+    /// its session, so the next row clicked replaces this one.
+    fn overview_focus_pane(&mut self, at: usize, cx: &mut Context<Self>) {
+        let Some(key) = self.overview.as_mut().and_then(|state| {
+            state.panes.focus(at);
+            state.panes.current()
+        }) else {
+            return;
+        };
+        if self.overview.as_ref().and_then(|state| state.selected) != Some(key) {
+            self.overview_select(key, cx);
+        }
+    }
+
+    /// Close a column. The session goes on and stays in the queue.
+    fn overview_close_pane(&mut self, at: usize, cx: &mut Context<Self>) {
+        let Some(state) = self.overview.as_mut() else {
+            return;
+        };
+        state.panes.close(at);
+        match state.panes.current() {
+            Some(key) => self.overview_select(key, cx),
+            None => {
+                state.selected = None;
+                state.held = None;
+                cx.notify();
+            }
+        }
     }
 
     pub(crate) fn handle_overview_key_down(
@@ -247,8 +297,15 @@ impl SplitlaneApp {
             return;
         }
         let key = event.keystroke.key.as_str();
-        let modified = event.keystroke.modifiers.modified();
-        if modified {
+        let modifiers = event.keystroke.modifiers;
+        if key == "enter" && modifiers.secondary() && !modifiers.shift && !modifiers.alt {
+            if let Some(key) = self.overview.as_ref().and_then(|state| state.selected) {
+                self.overview_open_beside(key, cx);
+                cx.stop_propagation();
+            }
+            return;
+        }
+        if modifiers.modified() {
             return;
         }
         match key {
@@ -1123,7 +1180,39 @@ impl SplitlaneApp {
                     .child(list),
             );
 
-        let detail = selected.and_then(|key| self.render_overview_detail(key, ui, cx));
+        // The sessions open on the right. One that has ended since leaves its
+        // column; the session in the other stays where it is.
+        let alive: HashSet<SessionKey> = self
+            .overview_facts(cx)
+            .0
+            .iter()
+            .map(|fact| fact.key)
+            .collect();
+        let (pane_keys, current) = match self.overview.as_mut() {
+            Some(state) => {
+                state.panes.retain(|key| alive.contains(&key));
+                (state.panes.keys().to_vec(), state.panes.current_index())
+            }
+            None => (Vec::new(), 0),
+        };
+        let side_by_side = pane_keys.len() > 1;
+        let columns: Vec<AnyElement> = pane_keys
+            .iter()
+            .enumerate()
+            .filter_map(|(at, key)| {
+                let place = PanePlace {
+                    at,
+                    current: side_by_side.then_some(at == current),
+                };
+                self.render_overview_detail(*key, place, ui, cx)
+            })
+            .collect();
+        // Two sessions take the room; the queue keeps the width it needs.
+        let queue_card = if side_by_side {
+            queue_card.flex_none().w(tok::overview::QUEUE_MIN)
+        } else {
+            queue_card
+        };
 
         div()
             .size_full()
@@ -1137,7 +1226,7 @@ impl SplitlaneApp {
                     .flex_row()
                     .gap(tok::space::MD)
                     .child(queue_card)
-                    .when_some(detail, |row, detail| row.child(detail)),
+                    .children(columns),
             )
             .into_any_element()
     }
@@ -1445,6 +1534,9 @@ impl SplitlaneApp {
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if event.click_count() > 1 {
                     this.overview_open_in_pane(key, window, cx);
+                } else if event.modifiers().secondary() {
+                    // ⌘-click: beside the session you are in.
+                    this.overview_open_beside(key, cx);
                 } else {
                     this.overview_select(key, cx);
                 }
@@ -1652,6 +1744,9 @@ impl SplitlaneApp {
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if event.click_count() > 1 {
                     this.overview_open_in_pane(key, window, cx);
+                } else if event.modifiers().secondary() {
+                    // ⌘-click: beside the session you are in.
+                    this.overview_open_beside(key, cx);
                 } else {
                     this.overview_select(key, cx);
                 }
@@ -1755,6 +1850,9 @@ impl SplitlaneApp {
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if event.click_count() > 1 {
                     this.overview_open_in_pane(key, window, cx);
+                } else if event.modifiers().secondary() {
+                    // ⌘-click: beside the session you are in.
+                    this.overview_open_beside(key, cx);
                 } else {
                     this.overview_select(key, cx);
                 }
@@ -1846,6 +1944,7 @@ impl SplitlaneApp {
     fn render_overview_detail(
         &mut self,
         key: SessionKey,
+        place: PanePlace,
         ui: crate::theme::UiColors,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
@@ -1892,6 +1991,7 @@ impl SplitlaneApp {
         let state = fact.state;
         let unread = fact.unread_secs.is_some();
         let name = fact.name.clone();
+        let at = place.at;
 
         let mut sub = vec![project.clone()];
         sub.extend(agent);
@@ -1986,7 +2086,34 @@ impl SplitlaneApp {
                                 this.overview_interrupt(thread_id, cx);
                             })),
                     )
-                });
+                })
+                // Closes the column, not the session: it goes on, and stays
+                // in the queue.
+                .child(
+                    div()
+                        .id(key_id("overview-close-pane", key))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(tok::row::SEARCH)
+                        .rounded(tok::radius::CONTROL)
+                        .cursor_pointer()
+                        .hover(|style| style.bg(ui.subtle))
+                        .tooltip(crate::ui_primitives::text_tooltip(
+                            "Close - the session goes on",
+                        ))
+                        .child(
+                            gpui::svg()
+                                .size(tok::mono::LABEL)
+                                .path("icons/close.svg")
+                                .text_color(ui.muted),
+                        )
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.overview_close_pane(at, cx);
+                            cx.stop_propagation();
+                        })),
+                );
 
         // The session's own terminal view rather than a picture of it. No
         // pane draws while the Overview is open, so this is the view's only
@@ -2120,19 +2247,34 @@ impl SplitlaneApp {
                 .min_h(tok::row::CAPTION * 2. + tok::space::MD + tok::space::LG)
         };
 
+        let column = div()
+            .id(key_id("overview-pane", key))
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .rounded(tok::radius::PANEL)
+            .overflow_hidden()
+            .bg(ui.base)
+            .border_1()
+            // With two open, the one a click on a row replaces - and the one
+            // your keystrokes land in - has the focus border: a neutral, not
+            // the accent, which means an agent at work.
+            .border_color(match place.current {
+                Some(true) => ui.focus_border,
+                _ => ui.border,
+            })
+            // Any click inside a column makes it current, the terminal's
+            // own included, which handles the click itself.
+            .capture_any_mouse_down(cx.listener(move |this, _: &gpui::MouseDownEvent, _, cx| {
+                this.overview_focus_pane(at, cx);
+            }));
+        let column = match place.current {
+            Some(_) => column.flex_1(),
+            None => column.w(tok::overview::DETAIL).flex_shrink_1(),
+        };
         Some(
-            div()
-                .w(tok::overview::DETAIL)
-                .flex_shrink_1()
-                .min_w_0()
-                .h_full()
-                .flex()
-                .flex_col()
-                .rounded(tok::radius::PANEL)
-                .overflow_hidden()
-                .bg(ui.base)
-                .border_1()
-                .border_color(ui.border)
+            column
                 .child(header)
                 .child(screen)
                 .child(footer)

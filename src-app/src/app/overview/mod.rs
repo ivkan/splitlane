@@ -3,12 +3,13 @@
 //! [`model`] decides what the queue holds and in what order, from plain facts
 //! about each session, with no window state involved. [`facts`] reads those
 //! facts from live state, [`view`] draws the screen and [`rail`] the rail
-//! beside it.
+//! beside it. [`panes`] keeps which sessions are open on the right.
 
 pub mod answer;
 pub mod facts;
 pub mod model;
 pub mod new_session;
+pub mod panes;
 pub mod rail;
 pub mod view;
 

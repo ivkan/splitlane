@@ -6,6 +6,14 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Two sessions side by side in the Overview,** from any projects.
+  `⌘`-click a row, or `⌘⏎` on the row the arrows brought you to, opens it
+  beside the session you were in. A click on a row replaces the session in
+  the current column, the one with the brighter border, and `×` closes a
+  column while its session goes on.
+
 ### Fixed
 
 - **An agent idle beside a background command is in the Overview's Working,**

@@ -1764,6 +1764,28 @@ view the pane draws, not a copy: since no pane draws while the Overview is
 open, it has one place on screen, and typing, scrolling, selecting and a
 draft half typed all carry over to the pane and back.
 
+**Two sessions side by side, each in one place** (`overview::panes`). The
+right side holds one or two columns, from any projects. A click on a row
+replaces the session in the current column; `⌘`-click and `⌘⏎` open a row
+beside it. A session already open in a column is never drawn in the other:
+its terminal has one size, and two columns of different widths would resize
+it in turn every frame. Asking for it makes its column current instead. The
+arrows replace as they walk the queue, so the row they arrive at is already
+on screen when `⌘⏎` is pressed on it; the column brings back the session
+that row replaced and puts this one beside it, which is what "open it beside
+the one I was in" means from the keyboard. The current column carries the
+focus border, the role that means "your keystrokes land here", and not the
+accent the first drawings gave it: the accent means an agent at work, and an
+outline in it beside a session's own dot was two greens saying different
+things - the same reason the pane's focus border stopped being the accent.
+
+These are columns the Overview draws, not panes of a layout tree. The tree
+and its panes would bring their resizing and drag geometry, which know
+nothing of projects, but every handler around them finds "the project that
+owns this pane", and the pane's header, the diff, the file tree and port
+tracking all read the project that is active rather than the session's own.
+A pane holding another project's session would get none of them right.
+
 **A program on the main screen keeps its pane's size.** Claude Code in its
 default mode prints onto the main screen and redraws for each new width
 into the scrollback; a session widened for the Overview and narrowed
