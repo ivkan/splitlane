@@ -1715,11 +1715,15 @@ are not visible in that code.
 
 **It takes the whole main area.** No pane is drawn while it is open, the way
 none is drawn under Settings. That is what lets its right side be the only
-place the selected session is drawn. Anything that shows a project's panes -
-a rail click, `⌥⇥`, a notification - leaves it
-(`activate_workspace_at` and `go_to_stop` close it), and opening Settings
-closes it, so closing Settings lands on the panes with the keyboard rather
-than on an Overview nobody focused.
+place the selected session is drawn. A session asked for from anywhere
+while it is open - a rail click, `⌥⇥`, a notification, the palette,
+`splitlane focus` - opens in the current column with the keyboard in its
+terminal (`overview_takes_session`), since the Overview is becoming the only
+place sessions are shown. What has no column yet still leaves it: a
+project's panes, the diff, a document, and a session this window has no
+terminal for, whose pane starts one. Opening Settings closes it, so closing
+Settings lands on the panes with the keyboard rather than on an Overview
+nobody focused.
 
 **Each session is read through one door.** A session reports through its
 surface record's status or through a hook session bound to a pane, and the

@@ -361,25 +361,80 @@ impl SplitlaneApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let thread = self
-            .workspaces
-            .iter()
-            .flat_map(|ws| ws.threads.iter())
-            .find(|thread| {
-                self.terminal_of(thread.id, cx)
-                    .is_some_and(|view| view.entity_id().as_u64() == surface_id)
-            })
-            .map(|thread| thread.id);
-        let key = match thread {
-            Some(id) => SessionKey::Surface(id),
-            None => SessionKey::Pane(surface_id),
-        };
+        let key = self.overview_key_of_terminal(surface_id, cx);
         if beside {
             self.overview_open_beside(key, cx);
         } else {
             self.overview_select(key, cx);
         }
         self.overview_focus.focus(window, cx);
+    }
+
+    /// The queue's key for a terminal view: its rail record's when it has
+    /// one, the view's own otherwise.
+    fn overview_key_of_terminal(&self, surface_id: u64, cx: &Context<Self>) -> SessionKey {
+        self.workspaces
+            .iter()
+            .flat_map(|ws| ws.threads.iter())
+            .find(|thread| {
+                self.terminal_of(thread.id, cx)
+                    .is_some_and(|view| view.entity_id().as_u64() == surface_id)
+            })
+            .map_or(SessionKey::Pane(surface_id), |thread| {
+                SessionKey::Surface(thread.id)
+            })
+    }
+
+    /// While the Overview is open, a session asked for from anywhere - the
+    /// rail, `⌥⇥`, a notification, the palette, `splitlane focus` - opens in
+    /// the current column with the keyboard in its terminal, rather than in
+    /// its project's panes, which would leave the Overview. Returns whether
+    /// it did; a session with no terminal in this window yet is left to its
+    /// pane, which starts one.
+    ///
+    /// The keyboard moves on the next frame: most of the ways here carry no
+    /// `Window`.
+    pub(crate) fn overview_takes_session(
+        &mut self,
+        key: SessionKey,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.overview.is_none() {
+            return false;
+        }
+        let Some(terminal) = self.overview_terminal(key, cx) else {
+            return false;
+        };
+        self.overview_select(key, cx);
+        cx.defer(move |cx| {
+            crate::app::ipc_handler::with_app_window(cx, |window, cx| {
+                gpui::Focusable::focus_handle(terminal.read(cx), cx).focus(window, cx);
+            });
+        });
+        true
+    }
+
+    /// `overview_takes_session` for a terminal in a pane.
+    pub(crate) fn overview_takes_pane_tab(
+        &mut self,
+        pane: &gpui::Entity<crate::pane::Pane>,
+        tab_idx: usize,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.overview.is_none() {
+            return false;
+        }
+        let Some(surface_id) = pane
+            .read(cx)
+            .tabs
+            .get(tab_idx)
+            .and_then(|tab| tab.as_terminal())
+            .map(|view| view.entity_id().as_u64())
+        else {
+            return false;
+        };
+        let key = self.overview_key_of_terminal(surface_id, cx);
+        self.overview_takes_session(key, cx)
     }
 
     /// Make a column current, as a click inside it does: the queue selects

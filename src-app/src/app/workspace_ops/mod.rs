@@ -217,6 +217,11 @@ impl SplitlaneApp {
         if idx >= self.workspaces.len() {
             return false;
         }
+        if let WorkspaceFocusTarget::PaneTab { pane, tab_idx } = &focus_target
+            && self.overview_takes_pane_tab(&pane.clone(), *tab_idx, cx)
+        {
+            return true;
+        }
 
         let changed = idx != self.active_idx;
         self.dismiss_transient_surfaces();
