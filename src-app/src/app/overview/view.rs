@@ -404,6 +404,45 @@ impl SplitlaneApp {
             })
     }
 
+    /// A terminal opened by its own key before the rail gave it a record -
+    /// the shell `splitlane up` focuses - is the record's session from then
+    /// on. Left under its own key it has no row, and its column would close
+    /// on the frame that drew it.
+    fn overview_follow_records(&mut self, cx: &mut Context<Self>) {
+        let Some(state) = self.overview.as_ref() else {
+            return;
+        };
+        let moves: Vec<(SessionKey, SessionKey)> = state
+            .panes
+            .keys()
+            .iter()
+            .filter_map(|&key| match key {
+                SessionKey::Pane(surface_id) => {
+                    let now = self.overview_key_of_terminal(surface_id, cx);
+                    (now != key).then_some((key, now))
+                }
+                SessionKey::Surface(_) => None,
+            })
+            .collect();
+        let Some(state) = self.overview.as_mut() else {
+            return;
+        };
+        for (from, to) in moves {
+            state.panes.rekey(from, to);
+            if state.selected == Some(from) {
+                state.selected = Some(to);
+            }
+            if let Some(held) = state.held.as_mut()
+                && held.key == from
+            {
+                held.key = to;
+            }
+            if let Some(shown) = state.in_column.remove(&from) {
+                state.in_column.entry(to).or_insert(shown);
+            }
+        }
+    }
+
     /// While the Overview is open, a session asked for from anywhere - the
     /// rail, `⌥⇥`, a notification, the palette, `splitlane focus` - opens in
     /// the current column with the keyboard in its terminal, rather than in
@@ -1763,6 +1802,7 @@ impl SplitlaneApp {
                     .child(list),
             );
 
+        self.overview_follow_records(cx);
         // The sessions open on the right. One that has ended since leaves its
         // column; the session in the other stays where it is.
         let alive: HashSet<SessionKey> = self

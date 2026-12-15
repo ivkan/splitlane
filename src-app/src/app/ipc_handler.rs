@@ -2684,6 +2684,9 @@ impl SplitlaneApp {
         }
 
         let focus_idx = planned.iter().position(|p| p.focus).unwrap_or(0);
+        let focused_surface = launches
+            .get(focus_idx)
+            .map(|(terminal, _, _)| terminal.entity_id().as_u64());
         let Some(tree) = build_up_layout(preset, panes, focus_idx) else {
             return JsonRpcError::invalid_params("could not build layout from panes").into_value();
         };
@@ -2699,6 +2702,13 @@ impl SplitlaneApp {
         self.workspaces.push(ws);
         let idx = self.workspaces.len() - 1;
         self.activate_workspace_without_window(idx, cx);
+        // The Overview is the only place a session is seen, so the pane the
+        // layout asks to focus opens in its column rather than in a pane
+        // nothing draws.
+        if let Some(surface_id) = focused_surface {
+            let key = self.overview_key_of_terminal(surface_id, cx);
+            self.overview_takes_session(key, cx);
+        }
 
         // Phase 3: launch each agent (typed-ahead into the shell is fine) and
         // schedule the prompt prefill after a bounded readiness wait. The

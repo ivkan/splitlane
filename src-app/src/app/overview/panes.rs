@@ -98,6 +98,22 @@ impl OverviewPanes {
         self.current = self.current.min(self.keys.len().saturating_sub(1));
     }
 
+    /// The session open as `from` goes by `to` now, in the same column. When
+    /// `to` is open as well, the column showing `from` closes instead.
+    pub(crate) fn rekey(&mut self, from: SessionKey, to: SessionKey) {
+        if self.replaced == Some(from) {
+            self.replaced = Some(to);
+        }
+        let Some(at) = self.position(from) else {
+            return;
+        };
+        if self.position(to).is_some() {
+            self.close(at);
+        } else {
+            self.keys[at] = to;
+        }
+    }
+
     /// Drop sessions that are gone, keeping the current one current when it
     /// is still there.
     pub(crate) fn retain(&mut self, alive: impl Fn(SessionKey) -> bool) {
@@ -217,6 +233,20 @@ mod tests {
         assert_eq!(panes.current(), Some(s(2)));
         let none = OverviewPanes::restored([], 1);
         assert_eq!(none.current(), None);
+    }
+
+    #[test]
+    fn a_session_given_a_record_keeps_its_column() {
+        let pane = SessionKey::Pane(7);
+        let mut panes = OverviewPanes::restored([s(1), pane], 1);
+        panes.rekey(pane, s(9));
+        assert_eq!(panes.keys(), [s(1), s(9)]);
+        assert_eq!(panes.current(), Some(s(9)));
+        // Already open under the new key: the duplicate column closes.
+        let mut panes = OverviewPanes::restored([s(9), pane], 1);
+        panes.rekey(pane, s(9));
+        assert_eq!(panes.keys(), [s(9)]);
+        assert_eq!(panes.current(), Some(s(9)));
     }
 
     #[test]

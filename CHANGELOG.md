@@ -39,6 +39,9 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ### Changed
 
+- **`splitlane up` opens its focused pane in the Overview.** The session
+  marked `focus = true` (or the first one) opens in the current column,
+  ready to type into, rather than in a pane the Overview does not show.
 - **A session in the Overview fills its column.** Claude Code in its default
   mode and shells were drawn at their pane's size and scrolled sideways or
   cut at the top when the column was smaller; with no panes left to go back
