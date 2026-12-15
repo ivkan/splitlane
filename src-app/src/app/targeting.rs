@@ -397,12 +397,13 @@ impl SplitlaneApp {
     /// in a project you are not looking at went by in silence while the app sat
     /// in front of you, because the app was in front of you.
     ///
-    /// Three conditions, all necessary. The window is the OS's answer and
-    /// covers "you are in a browser". The **active** container is ours: a
-    /// surface in another project is not on screen however many panes it has.
-    /// And the pane's **active tab** rather than any tab, which is the same
-    /// rule `pane_kind` and `FocusedSurface` already use - a pane shows one
-    /// surface at a time.
+    /// Two conditions, both necessary. The window is the OS's answer and
+    /// covers "you are in a browser". And the surface's terminal is drawn in
+    /// one of the Overview's columns, showing its terminal rather than a diff
+    /// or a file. A pane of the active project used to count, but nothing
+    /// draws panes any more: counting them kept every session of that
+    /// project quiet - no notification, no unseen mark - while it was out of
+    /// sight.
     ///
     /// An **unresolved** surface (`None`) counts as unseen. That is the safe
     /// direction and it is a choice: the case is a hook frame whose pid never
@@ -416,17 +417,9 @@ impl SplitlaneApp {
         if !crate::agents::notifications::window_active() {
             return false;
         }
-        self.active_workspace()
-            .and_then(|container| container.root.as_ref())
-            .is_some_and(|root| {
-                root.collect_leaves().iter().any(|pane| {
-                    let pane = pane.read(cx);
-                    pane.tabs
-                        .get(pane.selected_idx)
-                        .and_then(TabContent::as_terminal)
-                        .is_some_and(|view| view.entity_id().as_u64() == surface_id)
-                })
-            })
+        self.terminals_on_screen(cx)
+            .iter()
+            .any(|view| view.entity_id().as_u64() == surface_id)
     }
 
     /// What to **call** the surface a notification is about - the same string
@@ -485,7 +478,10 @@ impl SplitlaneApp {
     /// two doors and one answer.
     pub(crate) fn thread_is_seen(&self, thread_id: u64, cx: &App) -> bool {
         crate::agents::notifications::window_active()
-            && self.agent_surface_in_slot(self.active_idx, thread_id, cx)
+            && self
+                .terminals_on_screen(cx)
+                .iter()
+                .any(|view| view.read(cx).agent_thread_id == Some(thread_id))
     }
 
     /// Whether the toolbar's `Grid` segment can be pressed, against the window

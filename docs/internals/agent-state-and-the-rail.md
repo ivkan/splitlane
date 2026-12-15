@@ -566,7 +566,13 @@ the active one draws no panes at all, and an off-screen run finishing showed
 nothing but a dot going out. `should_fire_desktop_notification` therefore asks
 `SplitlaneApp::surface_is_seen` (by terminal entity id) or `thread_is_seen` (by
 surface record id). They are two doors onto one answer: the window is active
-**and** the surface is the active tab of a pane of the **active** container. An
+**and** the surface's terminal is drawn in one of the Overview's columns, not
+covered by Settings and not swapped for a diff or a file there. It used to be
+"the active tab of a pane of the active container", and that outlived the
+panes: once the Overview became the only mode, every session of the active
+project counted as seen in a pane nothing drew, and finished without a
+notification or an unseen mark. The frame loop that clears the mark asks the
+same question. An
 unresolved surface counts as unseen, deliberately. That is the case the app
 knows least about, and a completion nobody hears about is worse than a toast for
 something that happened to be visible.
@@ -614,9 +620,9 @@ because it was resolved for the seen-check. `surface_name` resolves it to the
 string the rail row carries: the thread's title where there is a record, the
 tab's label where there is not. That is the order `attention_queue` uses, so the
 popover and the notification cannot call one surface two things.
-`surface_name` searches **every** container, while `surface_is_seen` searches
-only the active one. That difference is the point: being outside the active
-container is what makes a surface unseen, and naming is the opposite question -
+`surface_name` searches **every** container, while `surface_is_seen` looks only
+at the Overview's columns. That difference is the point: being out of sight is
+what makes a surface unseen, and naming is the opposite question -
 a notification fires precisely for a surface nobody is looking at. `None` keeps
 the project as the fallback, because a name the app cannot verify is worse than
 the wider one it can.
@@ -1853,24 +1859,19 @@ drag is in flight but not what is dragged, so the row's drag records its
 session on the open Overview and the frame after the drag ends clears it -
 the same answer the rail's surface drag gives.
 
-**A program on the main screen keeps its pane's size.** Claude Code in its
-default mode prints onto the main screen and redraws for each new width
-into the scrollback; a session widened for the Overview and narrowed
-back for its pane was found with lines doubled where the screen met its
-history, and its prompt gone from view. So the Overview draws such a session
-at its pane's size - the size last laid out anywhere but the Overview, or,
-for a session this window has never laid out, the size its grid already has,
-never the Overview's as a first size - left-aligned, scrolling sideways when
-the pane is the wider and cut at the top, never at the prompt, when it is
-the taller. The Overview only says that it draws the view this frame
-(`show_in_overview`); the view decides the hold from its own screen mode, so
-a pane, which never says so, never inherits it. A program on the alternate
-screen - Claude Code with `"tui": "fullscreen"`, editors, pagers - repaints
-the whole screen and keeps no history, so it takes the Overview's size and
-its pane's back when it returns; one that leaves the alternate screen while
-shown goes back to its pane's size at once rather than printing at the
-Overview's. The footer under it is two rows high before the prompt has been
-read, so its arrival does not resize the terminal a second time.
+**A session takes its column's size.** While sessions moved between their
+panes and the Overview, a program on the main screen - Claude Code in its
+default mode, a shell - was held at its pane's size in the Overview: such a
+program redraws for each new width into its scrollback, and one widened for
+the Overview and narrowed back for its pane was found with lines doubled
+where the screen met its history and its prompt out of view. With the
+Overview the only place a session is drawn there is no second size to go
+back to, so the hold is gone and the terminal is laid out at its column's
+size like any other. Its width now changes only when the column does - a
+divider dragged, a second session opened beside or closed - which is the
+same cost a pane resized by hand always had. The footer under it is two rows
+high before the prompt has been read, so its arrival does not resize the
+terminal a second time.
 
 **Buttons read the screen sparingly.** The menu under a waiting row is read
 from the screen as text, which walks the session's whole history on the
