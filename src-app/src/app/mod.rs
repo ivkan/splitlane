@@ -57,7 +57,6 @@ pub mod status_bar;
 pub mod targeting;
 pub mod telemetry_events;
 pub mod theme_picker;
-pub mod toolbar;
 pub mod waiting;
 pub mod workspace_ops;
 pub mod worktree_dialog;

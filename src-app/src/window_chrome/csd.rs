@@ -20,8 +20,9 @@ use crate::ui_primitives::{AnimatedHoverExt, lerp_color};
 /// between them is exactly this row. With the app's own frame it draws the
 /// 40px bar - traffic lights, app mark, the centred path, the waiting chip,
 /// the palette hint. Under a **system** frame the compositor draws its own
-/// caption and the row is not drawn at all; the waiting chip and the palette
-/// hint move to the right end of the project toolbar, and nothing else moves.
+/// caption and the row is not drawn at all. The waiting chip and the palette
+/// hint go with it: the Overview already lists who is waiting, and its search
+/// field names the palette's shortcut.
 ///
 /// The system frame is **Linux under `window_decorations: server`**, and
 /// nothing else. `Decorations::Client` is not the test: macOS and Windows both

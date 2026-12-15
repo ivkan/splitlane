@@ -202,13 +202,10 @@ pub mod space {
     pub const PAGE: Pixels = px(34.);
 }
 
-/// Row heights: 44 toolbar · 40 title bar · 34 pane header, buttons, dialog
+/// Row heights: 40 title bar · 34 pane header, buttons, dialog
 /// rows · 30 search · 28 project row & status bar · 25 session row.
 pub mod row {
     use super::*;
-
-    /// The project toolbar above the panes.
-    pub const TOOLBAR: Pixels = px(44.);
 
     /// The window's title bar (client-side decorations only).
     pub const TITLE_BAR: Pixels = px(40.);
@@ -567,9 +564,8 @@ mod tests {
             );
         }
 
-        let row_scale = [44., 40., 34., 30., 28., 25.];
+        let row_scale = [40., 34., 30., 28., 25.];
         for value in [
-            row::TOOLBAR,
             row::TITLE_BAR,
             row::HEADER,
             row::SEARCH,
@@ -643,7 +639,6 @@ mod tests {
         assert!(mono::PATH > mono::LABEL);
         assert!(mono::LABEL > mono::HINT);
 
-        assert!(row::TOOLBAR > row::TITLE_BAR);
         assert!(row::TITLE_BAR > row::HEADER);
         assert!(row::HEADER > row::SEARCH);
         assert!(row::SEARCH > row::PROJECT);

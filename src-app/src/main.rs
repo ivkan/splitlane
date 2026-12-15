@@ -2220,13 +2220,6 @@ impl Render for SplitlaneApp {
         if std::mem::take(&mut self.pending_waiting_chip) {
             self.toggle_overview(window, cx);
         }
-        // The project toolbar sits above whatever surface the selection shows,
-        // inside the panel. Settings is the application layer and has no
-        // container, so it has no toolbar either. Under a system frame the
-        // toolbar also carries the waiting chip and the palette hint.
-        let project_toolbar = (!settings_open && !overview_open)
-            .then(|| self.render_project_toolbar(!draws_title_bar, ui, cx))
-            .flatten();
         let main_content = if self.settings_section.is_some() {
             // The application layer takes precedence over whatever surface is
             // selected: the left rail becomes the settings nav (below) and
@@ -2882,7 +2875,6 @@ impl Render for SplitlaneApp {
                                             }
                                         },
                                     ))
-                                    .children(project_toolbar)
                                     .child(main_content),
                             )
                             // Windows Acrylic spans the host window. Cover the
