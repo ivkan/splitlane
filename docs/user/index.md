@@ -93,7 +93,8 @@ failed and waiting always stay. A click opens the Overview.
 
 The **Overview** (`⌘⇧K`, `Ctrl+Shift+K` on Linux and Windows, the
 `Overview` row at the top of the rail, or **Window > Overview** on macOS) is one queue of every session in every
-project. It takes the whole window beside the rail:
+project, and where Splitlane opens: it is the only place sessions are shown.
+It takes the whole window beside the rail:
 
 - **Needs you** - sessions waiting for an answer and runs that failed, the
   oldest first, with the question when the agent says it.
@@ -159,7 +160,9 @@ it, if any - type what it should do if you like, and press `⏎`. The session st
 without taking a pane and is selected, so you are looking at it at once.
 While the Overview is open
 the rail lists only the projects with something going on; a click on one
-leaves the Overview for its panes, and so does `Esc` or `⌘⇧K`.
+shows its sessions in the queue, as picking it in the filter does, and so
+does switching project with its shortcut. `⌘⇧K` brings the keyboard back to
+the queue. Settings open over the Overview, and closing them returns to it.
 
 **General** is the project for a session that belongs to no project: a
 question, a quick script. Splitlane makes its folder, `~/Splitlane/general`,

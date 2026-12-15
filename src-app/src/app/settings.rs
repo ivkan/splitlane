@@ -56,6 +56,12 @@ impl SplitlaneApp {
 
     pub(crate) fn close_settings(&mut self, cx: &mut Context<Self>) {
         self.settings_section = None;
+        // Settings are drawn over the Overview, which is on screen again:
+        // its queue takes the keyboard rather than the field the settings
+        // last had, which stays alive and so is never seen as gone.
+        if self.overview.is_some() {
+            self.pending_focus = Some(self.overview_focus.clone());
+        }
         self.font_dropdown_open = false;
         self.font_search.clear();
         self.terminal_dropdown = None;

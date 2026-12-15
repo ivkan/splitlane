@@ -236,30 +236,27 @@ impl SplitlaneApp {
         if let Some(ws_idx) = stop_ws_idx(&stop) {
             self.reveal_project_group(ws_idx, cx);
         }
-        let taken = match &stop {
+        // The session's key in the Overview, when the stop is one it can
+        // show in a column.
+        let key = match &stop {
             WaitingStop::Surface(AgentsTarget::Thread { ws_idx, thread_idx }) => self
                 .workspaces
                 .get(*ws_idx)
                 .and_then(|ws| ws.threads.get(*thread_idx))
-                .map(|thread| thread.id)
-                .is_some_and(|id| {
-                    self.overview_takes_session(
-                        crate::app::overview::model::SessionKey::Surface(id),
-                        cx,
-                    )
-                }),
-            WaitingStop::Surface(_) => false,
-            WaitingStop::Pane { pane, tab_idx, .. } => {
-                let pane = pane.clone();
-                self.overview_takes_pane_tab(&pane, *tab_idx, cx)
-            }
+                .map(|thread| crate::app::overview::model::SessionKey::Surface(thread.id)),
+            WaitingStop::Surface(_) => None,
+            WaitingStop::Pane { pane, tab_idx, .. } => pane
+                .read(cx)
+                .tabs
+                .get(*tab_idx)
+                .and_then(|tab| tab.as_terminal())
+                .map(|view| self.overview_key_of_terminal(view.entity_id().as_u64(), cx)),
         };
-        if taken {
+        if key.is_some_and(|key| self.overview_takes_session(key, cx)) {
             return;
         }
-        // The stop is shown in its pane, and the panes and the Overview take
-        // the same area.
-        self.overview = None;
+        // No terminal in this window yet: the ordinary way gives the session
+        // one, in a pane that is not drawn, and then the Overview shows it.
         match stop {
             WaitingStop::Surface(target) => {
                 let AgentsTarget::Thread { ws_idx, .. } = target else {
@@ -280,6 +277,9 @@ impl SplitlaneApp {
                     cx,
                 );
             }
+        }
+        if let Some(key) = key {
+            self.overview_takes_session(key, cx);
         }
         cx.notify();
     }

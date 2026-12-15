@@ -232,6 +232,12 @@ impl SplitlaneApp {
     /// container with no panes at all has the empty state instead, which is the
     /// one thing on screen there.
     pub(crate) fn return_focus_to_panes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // With the Overview open no pane is drawn, and its queue is what the
+        // screen shows.
+        if self.overview.is_some() && self.settings_section.is_none() {
+            self.overview_focus.focus(window, cx);
+            return;
+        }
         match self.focused_pane_as_shown(window, cx) {
             Some(pane) => pane.read(cx).focus_handle(cx).focus(window, cx),
             None => self.empty_panes_focus.focus(window, cx),

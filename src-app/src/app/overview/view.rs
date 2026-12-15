@@ -132,13 +132,41 @@ impl SplitlaneApp {
         self.overview.is_some()
     }
 
-    /// `⌘⇧K` and the title bar's chip: open the Overview, or leave it.
+    /// `⌘⇧K` and the title bar's chip. The Overview is the only place
+    /// sessions are shown, so there is nothing to leave it for: open, they
+    /// bring the keyboard back to its queue.
     pub(crate) fn toggle_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.overview.is_some() {
-            self.close_overview(window, cx);
+            if self.settings_section.is_some() {
+                self.close_settings(cx);
+            }
+            self.overview_focus.focus(window, cx);
+            cx.notify();
         } else {
             self.open_overview(window, cx);
         }
+    }
+
+    /// A project picked in the rail or by its shortcut: the queue shows its
+    /// sessions. A project's panes are not shown anywhere any more.
+    pub(crate) fn overview_show_project(
+        &mut self,
+        ws_idx: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(id) = self.workspaces.get(ws_idx).map(|ws| ws.id) else {
+            return;
+        };
+        if let Some(state) = self.overview.as_mut() {
+            state.filter = ChosenFilter::Project(id);
+            state.filter_open = false;
+        }
+        if self.settings_section.is_some() {
+            self.close_settings(cx);
+        }
+        self.overview_focus.focus(window, cx);
+        cx.notify();
     }
 
     /// Open the Overview with the first session that needs the reader
@@ -225,9 +253,8 @@ impl SplitlaneApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !saved.open {
-            return;
-        }
+        // `open` is from when the Overview could be closed: it opens
+        // either way now.
         self.open_overview(window, cx);
         let kept: Vec<SessionKey> = saved
             .columns
@@ -253,21 +280,6 @@ impl SplitlaneApp {
         if let Some(state) = self.overview.as_mut() {
             state.held = None;
         }
-    }
-
-    /// Leave the Overview for the project that was showing before it.
-    pub(crate) fn close_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // A session's tree leaves with its column rather than reappearing
-        // docked at the window's edge.
-        if self.overview_files_owner().is_some() {
-            self.close_files_sidebar(cx);
-        }
-        self.overview = None;
-        if let Some(ws) = self.workspaces.get_mut(self.active_idx) {
-            ws.focus_first(window, cx);
-        }
-        self.save_session(cx);
-        cx.notify();
     }
 
     /// The queue as it stands now.
@@ -375,7 +387,11 @@ impl SplitlaneApp {
 
     /// The queue's key for a terminal view: its rail record's when it has
     /// one, the view's own otherwise.
-    fn overview_key_of_terminal(&self, surface_id: u64, cx: &Context<Self>) -> SessionKey {
+    pub(crate) fn overview_key_of_terminal(
+        &self,
+        surface_id: u64,
+        cx: &Context<Self>,
+    ) -> SessionKey {
         self.workspaces
             .iter()
             .flat_map(|ws| ws.threads.iter())
@@ -736,7 +752,6 @@ impl SplitlaneApp {
                 }
                 cx.notify();
             }
-            "escape" => self.close_overview(window, cx),
             "up" | "down" => {
                 let queue = self.overview_queue_now(cx);
                 let Some(state) = self.overview.as_ref() else {

@@ -1718,13 +1718,19 @@ none is drawn under Settings. That is what lets its right side be the only
 place the selected session is drawn. A session asked for from anywhere
 while it is open - a rail click, `⌥⇥`, a notification, the palette,
 `splitlane focus` - opens in the current column with the keyboard in its
-terminal (`overview_takes_session`), since the Overview is becoming the only
-place sessions are shown. A session's diff and its files show in its
-column too (below). What has no column yet still leaves it: a project's
-panes, the `Changes` row of the sidebar, and a session this window has no
-terminal for, whose pane starts one. Opening Settings closes it, so closing
-Settings lands on the panes with the keyboard rather than on an Overview
-nobody focused.
+terminal (`overview_takes_session`). A session's diff and its files show
+in its column too (below).
+
+**It is the only mode.** The window opens on it, with or without a saved
+one, and nothing closes it: `Esc` in the queue does nothing, and `⌘⇧K` and
+the chip bring the keyboard back to the queue. A project asked for - a click
+in the rail, its shortcut, `workspace.select` - becomes the queue's filter
+rather than its panes (`overview_show_project`). A session this window has
+no terminal for yet is placed in a pane the ordinary way, which starts one,
+and is then shown in its column; the pane is never drawn. Settings are drawn
+over the Overview and leave it as it was, and closing them hands the
+keyboard to the queue: the settings' own search field stays alive after
+they close, so the stale-focus pass would not see it as gone.
 
 **Each session is read through one door.** A session reports through its
 surface record's status or through a hook session bound to a pane, and the
@@ -1800,7 +1806,7 @@ prompt, and the queue its own minimum. The sizes live on the app, not on the
 open Overview, so it opens the way it was left.
 
 **The Overview is where the last run left it.** The session file keeps
-whether it was open, the sessions in its columns and which was current, and
+the sessions in its columns and which was current, and
 the two sizes. Columns are kept by surface id; a plain pane's terminal has
 no id that outlives the process, so such a column is not brought back, and
 a session that has ended since is skipped. A width saved on a larger screen

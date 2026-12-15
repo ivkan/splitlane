@@ -8,9 +8,8 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ### Added
 
-- **The Overview survives a restart.** Open when you quit, it opens again
-  with the same sessions in its columns and the dividers where you left
-  them.
+- **The Overview survives a restart:** it opens with the same sessions in
+  its columns and the dividers where you left them.
 - **A session's files, inside its column in the Overview.** `Files` in the
   column's header opens the tree of that session's own directory - its
   worktree, if it has one - beside its terminal. A file picked there shows
@@ -40,6 +39,11 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ### Changed
 
+- **The Overview is the only mode.** Splitlane opens on it and stays on it:
+  a project clicked in the rail, or switched to with its shortcut, shows its
+  sessions in the queue instead of its panes; `Esc` no longer leaves it, and
+  `⌘⇧K` and the chip bring the keyboard back to the queue. Settings open
+  over it and return to it.
 - **`⏎` in the Overview opens the session where you are,** in its column,
   and puts the keyboard in its terminal, as a double click on a row does. A
   choice that asks what to do instead does the same. `Open in pane` is gone
