@@ -1716,7 +1716,7 @@ are not visible in that code.
 **It takes the whole main area.** No pane is drawn while it is open, the way
 none is drawn under Settings. That is what lets its right side be the only
 place the selected session is drawn. Anything that shows a project's panes -
-a rail click, `Open in pane`, `⌥⇥`, a notification - leaves it
+a rail click, `⌥⇥`, a notification - leaves it
 (`activate_workspace_at` and `go_to_stop` close it), and opening Settings
 closes it, so closing Settings lands on the panes with the keyboard rather
 than on an Overview nobody focused.
@@ -1754,8 +1754,8 @@ any yes that says more than `Yes` is kept there too, and a wrapped line is
 joined to its choice before the choice is judged: a label cut at `don't`
 would pass for an ordinary one. A line that does not start under its
 choice's text refuses the whole menu rather than guess at it. A choice after which the
-agent waits for what to do instead opens the session in its pane, where the
-person types it. Other agents get no buttons;
+agent waits for what to do instead puts the keyboard in the session's
+terminal in its column, where the person types it. Other agents get no buttons;
 Codex's question is not in its files, and a guess at its menu could press
 the wrong thing.
 
