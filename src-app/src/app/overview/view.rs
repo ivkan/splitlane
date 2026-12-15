@@ -404,6 +404,45 @@ impl SplitlaneApp {
             })
     }
 
+    /// A terminal opened by its own key before the rail gave it a record -
+    /// the shell `splitlane up` focuses - is the record's session from then
+    /// on. Left under its own key it has no row, and its column would close
+    /// on the frame that drew it.
+    fn overview_follow_records(&mut self, cx: &mut Context<Self>) {
+        let Some(state) = self.overview.as_ref() else {
+            return;
+        };
+        let moves: Vec<(SessionKey, SessionKey)> = state
+            .panes
+            .keys()
+            .iter()
+            .filter_map(|&key| match key {
+                SessionKey::Pane(surface_id) => {
+                    let now = self.overview_key_of_terminal(surface_id, cx);
+                    (now != key).then_some((key, now))
+                }
+                SessionKey::Surface(_) => None,
+            })
+            .collect();
+        let Some(state) = self.overview.as_mut() else {
+            return;
+        };
+        for (from, to) in moves {
+            state.panes.rekey(from, to);
+            if state.selected == Some(from) {
+                state.selected = Some(to);
+            }
+            if let Some(held) = state.held.as_mut()
+                && held.key == from
+            {
+                held.key = to;
+            }
+            if let Some(shown) = state.in_column.remove(&from) {
+                state.in_column.entry(to).or_insert(shown);
+            }
+        }
+    }
+
     /// While the Overview is open, a session asked for from anywhere - the
     /// rail, `⌥⇥`, a notification, the palette, `splitlane focus` - opens in
     /// the current column with the keyboard in its terminal, rather than in
@@ -1763,6 +1802,7 @@ impl SplitlaneApp {
                     .child(list),
             );
 
+        self.overview_follow_records(cx);
         // The sessions open on the right. One that has ended since leaves its
         // column; the session in the other stays where it is.
         let alive: HashSet<SessionKey> = self
@@ -2938,54 +2978,30 @@ impl SplitlaneApp {
                     })),
             );
 
-        // The session's own terminal view rather than a picture of it. No
-        // pane draws while the Overview is open, so this is the view's only
-        // place on screen, and typing, scrolling and selecting work as in
-        // its pane.
-        // A diff or a file shown instead leaves the terminal undrawn, and
-        // so unclaimed by the Overview this frame.
-        let live = self
-            .overview_terminal(key, cx)
-            .filter(|_| instead.is_none());
-        // A program on the main screen keeps its pane's size (see
-        // `overview_hold`), so its grid is given exactly its own room: it
-        // scrolls sideways when the pane is the wider, and when the pane is
-        // the taller its top is what is cut, never the prompt at its foot.
-        let held = live.as_ref().and_then(|live| {
-            live.update(cx, |view, _| {
-                view.show_in_overview();
-                view.overview_grid_extent()
-            })
-        });
+        // The session's own terminal view rather than a picture of it, at
+        // the column's size: no pane draws, so this is the view's only place
+        // on screen, and typing, scrolling and selecting work here.
+        let live = self.overview_terminal(key, cx);
         let screen = div()
             .id("overview-screen")
             .flex_1()
             .min_h_0()
             .flex()
             .flex_row()
-            .items_end()
-            .overflow_x_scroll()
-            .overflow_y_hidden();
+            .overflow_hidden();
         let files = files_open.then(|| self.render_files_in_column(cx));
         let screen = match (instead, live) {
             (Some(instead), _) => {
                 screen.child(div().flex_none().size_full().child(instead.element()))
             }
-            (None, Some(live)) => {
-                let grid = div().flex_none();
-                let grid = match held {
-                    Some((width, height)) => grid.w(width).h(height),
-                    None => grid.size_full(),
-                };
-                screen.child(grid.child(live))
-            }
+            (None, Some(live)) => screen.child(div().flex_none().size_full().child(live)),
             // A session this window has no terminal for, such as one opened
-            // from the phone and never shown: its pane can still open it.
+            // from the phone and never shown: `⏎` starts one.
             (None, None) => screen.items_center().justify_center().child(
                 div()
                     .text_size(tok::text::CAPTION)
                     .text_color(ui.muted)
-                    .child("Press ⏎ to open the session in its pane."),
+                    .child("Press ⏎ to open the session."),
             ),
         };
 

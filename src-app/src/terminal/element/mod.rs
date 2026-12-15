@@ -680,14 +680,6 @@ pub struct TerminalElement {
     frame_metrics: TerminalFrameMetrics,
     /// True while the terminal is in DEC alternate screen.
     alt_screen: bool,
-    /// The size to draw at whatever the bounds, when the Overview shows a
-    /// program on the main screen.
-    held: Option<TerminalWindowSize>,
-    /// Drawn by the Overview this frame rather than by a pane.
-    in_overview: bool,
-    /// Where a size laid out anywhere but the Overview is kept, so the
-    /// Overview can hold a session at its pane's size.
-    size_outside_overview: Option<Arc<Mutex<Option<TerminalWindowSize>>>>,
     /// Timestamp of the keystroke that triggered this render, for latency measurement.
     #[cfg(debug_assertions)]
     last_keystroke_at: Option<std::time::Instant>,
@@ -745,29 +737,9 @@ impl TerminalElement {
             color_emoji_enabled,
             frame_metrics,
             alt_screen,
-            held: None,
-            in_overview: false,
-            size_outside_overview: None,
             #[cfg(debug_assertions)]
             last_keystroke_at,
         }
-    }
-
-    /// Drawn by the Overview: at `held` whatever the bounds when that is
-    /// given, and without counting as the size the session's pane has.
-    pub fn in_overview(mut self, held: Option<TerminalWindowSize>) -> Self {
-        self.in_overview = true;
-        self.held = held;
-        self
-    }
-
-    /// Where to keep each size this element lays out outside the Overview.
-    pub fn keeping_size_outside_overview(
-        mut self,
-        cell: Arc<Mutex<Option<TerminalWindowSize>>>,
-    ) -> Self {
-        self.size_outside_overview = Some(cell);
-        self
     }
 
     fn build_layout(
@@ -839,16 +811,14 @@ impl TerminalElement {
         // per line, and its scrollback keeps that.
         let journal_key = self.terminal_view.entity_id().as_u64();
         let collapsed = available_width < dims.cell_width || available_height < dims.line_height;
-        let held_size = self.held.or_else(|| {
-            collapsed
-                .then(|| {
-                    *self
-                        .terminal_window_size
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner())
-                })
-                .flatten()
-        });
+        let held_size = collapsed
+            .then(|| {
+                *self
+                    .terminal_window_size
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+            })
+            .flatten();
         if collapsed {
             crate::terminal::resize_journal::record_change(
                 journal_key,
@@ -866,13 +836,6 @@ impl TerminalElement {
             );
         }
         let window_size = held_size.unwrap_or(computed_size);
-        let no_room_yet = collapsed && held_size.is_none();
-        if !self.in_overview
-            && !no_room_yet
-            && let Some(cell) = &self.size_outside_overview
-        {
-            *cell.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(window_size);
-        }
 
         // A provisional layout can still match the 120x40 bootstrap grid. Keep
         // the one-shot armed until a backend actually resizes and clears, or the
