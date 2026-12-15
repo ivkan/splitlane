@@ -124,7 +124,9 @@ marks it read. The right side is the selected session's own terminal - you can
 type into it, scroll it and select from it as in its pane - with what you
 last asked it and its branch - for a session that opened others, the
 sessions it opened instead of the branch, each a click away - with **Review diff**, and **Stop** while a
-Claude Code turn runs. `⏎` or a double click on a row opens it in the column
+Claude Code turn runs. **Review diff** shows the session's changes in its
+column, in the terminal's place, and **Terminal** in the header brings the
+terminal back. `⏎` or a double click on a row opens it in the column
 and puts the keyboard in its terminal. While the Overview is open, a session
 reached any other way - a click in the sidebar, `⌥⇥`, a notification, the
 palette, `splitlane focus` - opens there too, rather than in its project's
@@ -138,8 +140,9 @@ it goes on, and stays in the queue; with none open, the place stays and says
 how to fill it. **Files** in a column's header opens that session's
 files inside its column: the tree of its own directory, its worktree if it
 has one, so two sessions side by side each show their own. A file picked
-there opens in your editor, or in the system's app when it is not source;
-`Files` again or `Esc` closes the tree, and so does closing the column. A row can also be dragged onto the sessions: with
+there shows in the column, in the terminal's place, with the tree still
+beside it; **Terminal** brings the session back. `Files` again or `Esc`
+closes the tree, and so does closing the column. A row can also be dragged onto the sessions: with
 one open, drop it on most of the column to replace it or on its right part to
 open it beside; with two, drop it on the one to replace. A small frame on a
 row says which column its session is open in. Drag the grip between the queue and the sessions,
