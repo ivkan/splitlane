@@ -664,7 +664,10 @@ pub(crate) fn fire_stalled_notification(
 /// handle keeps the splash's type - so that downcast never matches, and a
 /// deferred focus written with it silently did nothing. The root view itself
 /// has the app's type.
-fn with_app_window(cx: &mut gpui::App, f: impl FnOnce(&mut gpui::Window, &mut gpui::App)) {
+pub(crate) fn with_app_window(
+    cx: &mut gpui::App,
+    f: impl FnOnce(&mut gpui::Window, &mut gpui::App),
+) {
     let mut f = Some(f);
     for handle in cx.windows() {
         let _ = handle.update(cx, |root, window, cx| {
@@ -3712,6 +3715,16 @@ impl SplitlaneApp {
                 else {
                     return serde_json::json!({"error": "Surface not found"});
                 };
+                // The open Overview shows it in its column rather than give
+                // way to the panes.
+                if self.overview_takes_pane_tab(&pane, tab_idx, cx) {
+                    return serde_json::json!({
+                        "focused": true,
+                        "surface_id": sid,
+                        "workspace": ws_idx,
+                        "scope": scope.as_wire(),
+                    });
+                }
                 // Switch workspace + activate the hosting tab synchronously.
                 self.activate_workspace_without_window(ws_idx, cx);
                 pane.update(cx, |p, cx| {

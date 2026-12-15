@@ -44,6 +44,10 @@ Notable changes to Splitlane are recorded here. The format follows
   and puts the keyboard in its terminal, as a double click on a row does. A
   choice that asks what to do instead does the same. `Open in pane` is gone
   from the column's header.
+- **A session reached any other way also opens in the Overview** while it
+  is open: a click in the sidebar, `⌥⇥`, a notification, the palette or
+  `splitlane focus` shows it in the current column instead of leaving for
+  its project's panes.
 
 ### Fixed
 

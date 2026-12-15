@@ -125,7 +125,10 @@ type into it, scroll it and select from it as in its pane - with what you
 last asked it and its branch - for a session that opened others, the
 sessions it opened instead of the branch, each a click away - with **Review diff**, and **Stop** while a
 Claude Code turn runs. `⏎` or a double click on a row opens it in the column
-and puts the keyboard in its terminal. Two
+and puts the keyboard in its terminal. While the Overview is open, a session
+reached any other way - a click in the sidebar, `⌥⇥`, a notification, the
+palette, `splitlane focus` - opens there too, rather than in its project's
+panes. Two
 sessions can be open side by side, from any projects: `⌘`-click a row, or
 press `⌘⏎` (`Ctrl+Enter` on Linux and Windows) on the row the arrows brought
 you to, and it opens beside the one you were in. A click on a row replaces the

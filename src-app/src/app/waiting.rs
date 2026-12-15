@@ -236,6 +236,27 @@ impl SplitlaneApp {
         if let Some(ws_idx) = stop_ws_idx(&stop) {
             self.reveal_project_group(ws_idx, cx);
         }
+        let taken = match &stop {
+            WaitingStop::Surface(AgentsTarget::Thread { ws_idx, thread_idx }) => self
+                .workspaces
+                .get(*ws_idx)
+                .and_then(|ws| ws.threads.get(*thread_idx))
+                .map(|thread| thread.id)
+                .is_some_and(|id| {
+                    self.overview_takes_session(
+                        crate::app::overview::model::SessionKey::Surface(id),
+                        cx,
+                    )
+                }),
+            WaitingStop::Surface(_) => false,
+            WaitingStop::Pane { pane, tab_idx, .. } => {
+                let pane = pane.clone();
+                self.overview_takes_pane_tab(&pane, *tab_idx, cx)
+            }
+        };
+        if taken {
+            return;
+        }
         // The stop is shown in its pane, and the panes and the Overview take
         // the same area.
         self.overview = None;

@@ -653,6 +653,20 @@ impl SplitlaneApp {
         use crate::project::AgentsTarget;
         let _ = match target {
             AgentsTarget::Thread { ws_idx, thread_idx } => {
+                let in_overview = self
+                    .workspaces
+                    .get(ws_idx)
+                    .and_then(|ws| ws.threads.get(thread_idx))
+                    .map(|thread| thread.id)
+                    .is_some_and(|id| {
+                        self.overview_takes_session(
+                            crate::app::overview::model::SessionKey::Surface(id),
+                            cx,
+                        )
+                    });
+                if in_overview {
+                    return;
+                }
                 self.select_thread(ws_idx, thread_idx, cx)
             }
             // `Changes` opens by the ladder like everything else - and
