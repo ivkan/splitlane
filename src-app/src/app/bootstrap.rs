@@ -292,6 +292,7 @@ impl SplitlaneApp {
         let restored_active_only = saved_session
             .as_ref()
             .is_some_and(|session| session.rail_active_only);
+        let restored_overview = saved_session.as_ref().and_then(|s| s.overview.clone());
         let restored_files_width = saved_session
             .as_ref()
             .and_then(|s| s.files_width)
@@ -1230,7 +1231,18 @@ impl SplitlaneApp {
             overview_focus: cx.focus_handle(),
             overview_scroll: gpui::ScrollHandle::new(),
             overview_last_project: None,
-            overview_sizes: Default::default(),
+            overview_sizes: crate::app::overview::panes::OverviewSizes {
+                queue_w: crate::app::overview::panes::restored_queue_width(
+                    restored_overview.as_ref().and_then(|o| o.queue_width),
+                ),
+                left_share: crate::app::overview::panes::restored_left_share(
+                    restored_overview.as_ref().and_then(|o| o.left_share),
+                ),
+                ..Default::default()
+            },
+            // Opened once the window is there to focus it: see
+            // `mount_splitlane_app`.
+            overview_to_restore: restored_overview,
             overview_awaiting_worktree: std::collections::HashMap::new(),
             pending_exit: None,
             pending_exit_offers_keep: false,

@@ -1554,6 +1554,7 @@ mod tests {
             rail_width: None,
             files_width: None,
             rail_active_only: false,
+            overview: None,
             groups: Vec::new(),
         }
     }

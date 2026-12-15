@@ -1792,8 +1792,17 @@ the rest, and two share the room with the queue at its minimum. Once dragged,
 the queue keeps its width and the columns share what is left, the left one by
 the share its own divider was dragged to. Each column keeps 320 px, room for a
 prompt, and the queue its own minimum. The sizes live on the app, not on the
-open Overview, so it opens the way it was left; they are not yet saved across
-a restart.
+open Overview, so it opens the way it was left.
+
+**The Overview is where the last run left it.** The session file keeps
+whether it was open, the sessions in its columns and which was current, and
+the two sizes. Columns are kept by surface id; a plain pane's terminal has
+no id that outlives the process, so such a column is not brought back, and
+a session that has ended since is skipped. A width saved on a larger screen
+is fitted to this window each frame rather than trusted, so the columns
+keep their minimum. The row of a column brought back at launch is not held
+in place the way a clicked row is: a session still starting up would have
+stayed under Working after it settled to idle.
 
 **Search stays where the Overview is.** The rail that carried `Go to
 project or session` is thin while the Overview is open, so the field moved to

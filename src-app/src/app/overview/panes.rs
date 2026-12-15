@@ -109,6 +109,19 @@ impl OverviewPanes {
             .min(self.keys.len().saturating_sub(1));
     }
 
+    /// The columns a session file names, as far as they still make sense:
+    /// no more than fit, none twice, and a current one among them.
+    pub(crate) fn restored(keys: impl IntoIterator<Item = SessionKey>, current: usize) -> Self {
+        let mut panes = Self::default();
+        for key in keys {
+            if panes.keys.len() < MAX_PANES && panes.position(key).is_none() {
+                panes.keys.push(key);
+            }
+        }
+        panes.current = current.min(panes.keys.len().saturating_sub(1));
+        panes
+    }
+
     fn position(&self, key: SessionKey) -> Option<usize> {
         self.keys.iter().position(|open| *open == key)
     }
@@ -143,6 +156,18 @@ pub(crate) enum Divider {
     Queue,
     /// Between the two columns.
     Columns,
+}
+
+/// A size read back from the session file, where a hand edit or a file from
+/// a far larger screen could have put anything. A width is used only when it
+/// is a width; a share only between the narrowest the drag allows and its
+/// mirror.
+pub(crate) fn restored_queue_width(width: Option<f32>) -> Option<f32> {
+    width.filter(|w| w.is_finite() && *w > 0.0)
+}
+
+pub(crate) fn restored_left_share(share: Option<f32>) -> Option<f32> {
+    share.filter(|s| s.is_finite()).map(|s| s.clamp(0.1, 0.9))
 }
 
 /// The queue's width after a drag of `delta`, leaving every open column its
@@ -183,6 +208,25 @@ mod tests {
 
     fn s(id: u64) -> SessionKey {
         SessionKey::Surface(id)
+    }
+
+    #[test]
+    fn columns_read_back_keep_to_what_fits() {
+        let panes = OverviewPanes::restored([s(1), s(1), s(2), s(3)], 5);
+        assert_eq!(panes.keys(), [s(1), s(2)]);
+        assert_eq!(panes.current(), Some(s(2)));
+        let none = OverviewPanes::restored([], 1);
+        assert_eq!(none.current(), None);
+    }
+
+    #[test]
+    fn sizes_read_back_are_sizes() {
+        assert_eq!(restored_queue_width(Some(f32::NAN)), None);
+        assert_eq!(restored_queue_width(Some(-4.0)), None);
+        assert_eq!(restored_queue_width(Some(420.0)), Some(420.0));
+        assert_eq!(restored_left_share(Some(3.0)), Some(0.9));
+        assert_eq!(restored_left_share(Some(f32::INFINITY)), None);
+        assert_eq!(restored_left_share(Some(0.4)), Some(0.4));
     }
 
     #[test]

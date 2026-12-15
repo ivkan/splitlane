@@ -1401,6 +1401,8 @@ struct SplitlaneApp {
     overview_last_project: Option<u64>,
     /// How the Overview's right side was last shared, kept across closing it.
     overview_sizes: crate::app::overview::panes::OverviewSizes,
+    /// The Overview as the last run left it, until the window can open it.
+    overview_to_restore: Option<splitlane_config::schema::OverviewSession>,
     /// Sessions started from the Overview whose worktree is still being made,
     /// with the first message each is to be given once its terminal starts.
     overview_awaiting_worktree: std::collections::HashMap<u64, Option<String>>,
@@ -3337,6 +3339,11 @@ mod windows_startup_console_tests {
 
 fn mount_splitlane_app(window: &mut Window, cx: &mut App) -> Entity<SplitlaneApp> {
     let view = window.replace_root(cx, |_, cx| SplitlaneApp::new(cx));
+    view.update(cx, |app, cx| {
+        if let Some(saved) = app.overview_to_restore.take() {
+            app.restore_overview(saved, window, cx);
+        }
+    });
     view.update(cx, |_, cx| {
         let subscription = cx.observe_window_bounds(window, |this, window, cx| {
             crate::window_state::record_windowed_size(window);

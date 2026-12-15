@@ -8,6 +8,9 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ### Added
 
+- **The Overview survives a restart.** Open when you quit, it opens again
+  with the same sessions in its columns and the dividers where you left
+  them.
 - **A session's files, inside its column in the Overview.** `Files` in the
   column's header opens the tree of that session's own directory - its
   worktree, if it has one - beside its terminal. A file picked there opens
