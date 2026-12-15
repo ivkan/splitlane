@@ -39,6 +39,10 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ### Changed
 
+- **A session in the Overview fills its column.** Claude Code in its default
+  mode and shells were drawn at their pane's size and scrolled sideways or
+  cut at the top when the column was smaller; with no panes left to go back
+  to, they now take the column's width and height.
 - **The Overview is the only mode.** Splitlane opens on it and stays on it:
   a project clicked in the rail, or switched to with its shortcut, shows its
   sessions in the queue instead of its panes; `Esc` no longer leaves it, and
