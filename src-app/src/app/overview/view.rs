@@ -917,7 +917,7 @@ impl SplitlaneApp {
     fn overview_terminal(
         &self,
         key: SessionKey,
-        cx: &Context<Self>,
+        cx: &gpui::App,
     ) -> Option<gpui::Entity<crate::terminal::TerminalView>> {
         match key {
             SessionKey::Surface(thread_id) => self.terminal_of(thread_id, cx),
@@ -927,6 +927,29 @@ impl SplitlaneApp {
                 .map(|(terminal, _)| terminal)
                 .find(|terminal| terminal.entity_id().as_u64() == surface_id),
         }
+    }
+
+    /// The terminals on screen: those the Overview's columns draw, which
+    /// is nowhere while Settings covers it. A column showing a diff or a
+    /// file instead does not show its terminal. Panes hold terminals too,
+    /// but nothing draws a pane, so a session in one is not seen.
+    pub(crate) fn terminals_on_screen(
+        &self,
+        cx: &gpui::App,
+    ) -> Vec<gpui::Entity<crate::terminal::TerminalView>> {
+        if self.settings_section.is_some() {
+            return Vec::new();
+        }
+        let Some(state) = self.overview.as_ref() else {
+            return Vec::new();
+        };
+        state
+            .panes
+            .keys()
+            .iter()
+            .filter(|key| !state.in_column.contains_key(key))
+            .filter_map(|&key| self.overview_terminal(key, cx))
+            .collect()
     }
 
     /// `⏎`, a double click, and a choice that asks what to type instead:

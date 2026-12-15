@@ -566,7 +566,13 @@ the active one draws no panes at all, and an off-screen run finishing showed
 nothing but a dot going out. `should_fire_desktop_notification` therefore asks
 `SplitlaneApp::surface_is_seen` (by terminal entity id) or `thread_is_seen` (by
 surface record id). They are two doors onto one answer: the window is active
-**and** the surface is the active tab of a pane of the **active** container. An
+**and** the surface's terminal is drawn in one of the Overview's columns, not
+covered by Settings and not swapped for a diff or a file there. It used to be
+"the active tab of a pane of the active container", and that outlived the
+panes: once the Overview became the only mode, every session of the active
+project counted as seen in a pane nothing drew, and finished without a
+notification or an unseen mark. The frame loop that clears the mark asks the
+same question. An
 unresolved surface counts as unseen, deliberately. That is the case the app
 knows least about, and a completion nobody hears about is worse than a toast for
 something that happened to be visible.
@@ -614,9 +620,9 @@ because it was resolved for the seen-check. `surface_name` resolves it to the
 string the rail row carries: the thread's title where there is a record, the
 tab's label where there is not. That is the order `attention_queue` uses, so the
 popover and the notification cannot call one surface two things.
-`surface_name` searches **every** container, while `surface_is_seen` searches
-only the active one. That difference is the point: being outside the active
-container is what makes a surface unseen, and naming is the opposite question -
+`surface_name` searches **every** container, while `surface_is_seen` looks only
+at the Overview's columns. That difference is the point: being out of sight is
+what makes a surface unseen, and naming is the opposite question -
 a notification fires precisely for a surface nobody is looking at. `None` keeps
 the project as the fallback, because a name the app cannot verify is worse than
 the wider one it can.
