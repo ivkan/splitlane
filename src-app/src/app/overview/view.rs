@@ -1,13 +1,10 @@
 //! The Overview screen: the queue of every session across projects on the
 //! left, the selected session on the right.
 //!
-//! It takes the whole main area, the way Settings does, so no pane is drawn
-//! while it is open. Showing a project's panes - a click in the rail, `Open in
-//! pane`, a jump to a waiting session - leaves it.
-//!
-//! The right side shows the selected session's screen as text, read from its
-//! terminal the way `splitlane read` reads it, and re-read only when the
-//! terminal has printed something since.
+//! It is the only mode: it is opened when the window mounts and never closes.
+//! Settings covers it while open. Terminals still live in their projects'
+//! panes, but no pane is drawn; the columns on the right draw the terminals
+//! of the sessions open there.
 
 use std::collections::{HashMap, HashSet};
 
@@ -350,7 +347,15 @@ impl SplitlaneApp {
             state.snapshot = None;
         }
         if let SessionKey::Surface(thread_id) = key {
-            self.clear_unseen_mark(thread_id, cx);
+            // A column showing a diff or a file instead does not show what
+            // the run ended with, so the mark stays until the terminal is.
+            let terminal_shown = self
+                .overview
+                .as_ref()
+                .is_some_and(|state| !state.in_column.contains_key(&key));
+            if terminal_shown {
+                self.clear_unseen_mark(thread_id, cx);
+            }
             self.read_prompts_of(thread_id, cx);
         }
         self.save_session(cx);
