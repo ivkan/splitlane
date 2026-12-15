@@ -1970,13 +1970,10 @@ impl Render for SplitlaneApp {
         // surface - an agent session, a shell, the diff, a document - is a
         // pane's content, and the two full-area branches that used to stand
         // beside this one are gone with the second world they belonged to.
-        // Settings is the application layer: opening it leaves the Overview,
-        // so closing it lands on the panes with the keyboard rather than on
-        // an Overview nobody focused.
-        if settings_open {
-            self.overview = None;
-        }
-        let overview_open = self.overview.is_some();
+        // Settings is the application layer, drawn over the Overview; closing
+        // it shows the Overview again, and the stale-focus pass below hands
+        // the keyboard to its queue.
+        let overview_open = self.overview.is_some() && !settings_open;
         let showing_panes = !settings_open && !overview_open;
         let terminal_material_visible =
             !settings_open && showing_panes && terminal_surface_mounted && terminal_material_active;
@@ -3340,8 +3337,11 @@ mod windows_startup_console_tests {
 fn mount_splitlane_app(window: &mut Window, cx: &mut App) -> Entity<SplitlaneApp> {
     let view = window.replace_root(cx, |_, cx| SplitlaneApp::new(cx));
     view.update(cx, |app, cx| {
-        if let Some(saved) = app.overview_to_restore.take() {
-            app.restore_overview(saved, window, cx);
+        // The Overview is the only place sessions are shown, so a window
+        // with no saved one opens on it too.
+        match app.overview_to_restore.take() {
+            Some(saved) => app.restore_overview(saved, window, cx),
+            None => app.open_overview(window, cx),
         }
     });
     view.update(cx, |_, cx| {
