@@ -38,6 +38,13 @@ Notable changes to Splitlane are recorded here. The format follows
   the right part of a lone one to open it beside. A row open in a column
   carries a small frame saying which.
 
+### Changed
+
+- **`⏎` in the Overview opens the session where you are,** in its column,
+  and puts the keyboard in its terminal, as a double click on a row does. A
+  choice that asks what to do instead does the same. `Open in pane` is gone
+  from the column's header.
+
 ### Fixed
 
 - **An agent idle beside a background command is in the Overview's Working,**

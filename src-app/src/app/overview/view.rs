@@ -719,7 +719,7 @@ impl SplitlaneApp {
             }
             "enter" => {
                 if let Some(key) = self.overview.as_ref().and_then(|state| state.selected) {
-                    self.overview_open_in_pane(key, window, cx);
+                    self.overview_open_here(key, window, cx);
                 }
             }
             _ => return,
@@ -855,19 +855,29 @@ impl SplitlaneApp {
         }
     }
 
-    /// `Open in pane` and Enter: show the session where it lives, which
-    /// leaves the Overview.
-    pub(crate) fn overview_open_in_pane(
+    /// `⏎`, a double click, and a choice that asks what to type instead:
+    /// the session opens in the current column and the keyboard goes into
+    /// its terminal, so what is typed next lands there.
+    ///
+    /// A session this window has no terminal for - one opened from the
+    /// phone and never shown - has nothing to draw in a column, so it is
+    /// shown in its pane, which starts its terminal.
+    pub(crate) fn overview_open_here(
         &mut self,
         key: SessionKey,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(stop) = self.overview_stop(key, cx) else {
+        let Some(terminal) = self.overview_terminal(key, cx) else {
+            let Some(stop) = self.overview_stop(key, cx) else {
+                return;
+            };
+            self.jump_cursor = self.stop_key(&stop, cx);
+            self.go_to_stop(stop, window, cx);
             return;
         };
-        self.jump_cursor = self.stop_key(&stop, cx);
-        self.go_to_stop(stop, window, cx);
+        self.overview_select(key, cx);
+        gpui::Focusable::focus_handle(terminal.read(cx), cx).focus(window, cx);
     }
 
     /// `Stop`: the key that ends the agent's turn, as `splitlane interrupt`
@@ -907,7 +917,7 @@ impl SplitlaneApp {
 
     /// The choices the selected session's question offers, read from the
     /// bottom of its screen. Only Claude Code's menus are read: another
-    /// agent's question says `waiting for input` and is answered in its pane.
+    /// agent's question says `waiting for input` and is answered in its terminal.
     fn overview_menu(&mut self, key: SessionKey, cx: &Context<Self>) -> Option<Menu> {
         self.waiting_claude(key)?;
         let lines = self.overview_snapshot(key, cx);
@@ -921,8 +931,8 @@ impl SplitlaneApp {
     /// waits, the menu is still the last thing on it, and the digit is one
     /// of its buttons - never the choice left to the terminal.
     ///
-    /// A choice that leaves the agent waiting for what to do instead opens
-    /// the session in its pane, where that is typed.
+    /// A choice that leaves the agent waiting for what to do instead puts
+    /// the keyboard in the session's terminal, where that is typed.
     fn overview_answer(
         &mut self,
         key: SessionKey,
@@ -962,7 +972,7 @@ impl SplitlaneApp {
             state.snapshot = None;
         }
         if choice.then_type {
-            self.overview_open_in_pane(key, window, cx);
+            self.overview_open_here(key, window, cx);
         }
         cx.notify();
         true
@@ -2171,7 +2181,7 @@ impl SplitlaneApp {
             .on_drag(row_drag(row), row_drag_preview(cx.weak_entity()))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if event.click_count() > 1 {
-                    this.overview_open_in_pane(key, window, cx);
+                    this.overview_open_here(key, window, cx);
                 } else if event.modifiers().secondary() {
                     // ⌘-click: beside the session you are in.
                     this.overview_open_beside(key, cx);
@@ -2383,7 +2393,7 @@ impl SplitlaneApp {
             .on_drag(row_drag(row), row_drag_preview(cx.weak_entity()))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if event.click_count() > 1 {
-                    this.overview_open_in_pane(key, window, cx);
+                    this.overview_open_here(key, window, cx);
                 } else if event.modifiers().secondary() {
                     // ⌘-click: beside the session you are in.
                     this.overview_open_beside(key, cx);
@@ -2490,7 +2500,7 @@ impl SplitlaneApp {
             .on_drag(row_drag(row), row_drag_preview(cx.weak_entity()))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if event.click_count() > 1 {
-                    this.overview_open_in_pane(key, window, cx);
+                    this.overview_open_here(key, window, cx);
                 } else if event.modifiers().secondary() {
                     // ⌘-click: beside the session you are in.
                     this.overview_open_beside(key, cx);
@@ -2755,13 +2765,6 @@ impl SplitlaneApp {
                         cx.stop_propagation();
                     })),
             )
-            .child(
-                button("overview-open-in-pane", "Open in pane").on_click(cx.listener(
-                    move |this, _: &ClickEvent, window, cx| {
-                        this.overview_open_in_pane(key, window, cx);
-                    },
-                )),
-            )
             .when(is_repo, |header| {
                 // Beside another session the icon says it, leaving the
                 // column's name its room.
@@ -2862,7 +2865,7 @@ impl SplitlaneApp {
                 div()
                     .text_size(tok::text::CAPTION)
                     .text_color(ui.muted)
-                    .child("Open it in its pane to see the session."),
+                    .child("Press ⏎ to open the session in its pane."),
             ),
         };
 
