@@ -1719,8 +1719,9 @@ place the selected session is drawn. A session asked for from anywhere
 while it is open - a rail click, `⌥⇥`, a notification, the palette,
 `splitlane focus` - opens in the current column with the keyboard in its
 terminal (`overview_takes_session`), since the Overview is becoming the only
-place sessions are shown. What has no column yet still leaves it: a
-project's panes, the diff, a document, and a session this window has no
+place sessions are shown. A session's diff and its files show in its
+column too (below). What has no column yet still leaves it: a project's
+panes, the `Changes` row of the sidebar, and a session this window has no
 terminal for, whose pane starts one. Opening Settings closes it, so closing
 Settings lands on the panes with the keyboard rather than on an Overview
 nobody focused.
@@ -1823,10 +1824,20 @@ own directory, and draws inside the column, beside its terminal, where it
 cannot be read as the other session's. It is still the app's one tree: opened
 from the other column it moves there, and it closes with its column, when the
 column takes another session, and when the Overview closes, rather than
-reappearing docked at the window's edge. The Overview has no pane to open a
-file in, so a picked file goes where its context menu would send it: the
-editor for source, the system's app for the rest. The tree's keys stop at the
+reappearing docked at the window's edge. The tree's keys stop at the
 tree, since the queue around it walks on the same arrows.
+
+**A column shows its session's diff or a file in the terminal's place.**
+`Review diff` and a file picked in the column's tree used to leave the
+Overview for a pane. Now the column draws them instead of the terminal
+(`InColumn` in `overview/files.rs`), and `Terminal` in the header brings the
+terminal back, as do `⏎` on the row and anything that asks for the session.
+The diff is of the session's own directory - its worktree, if it has one -
+so two sessions of one project each review their own changes. One column
+holds one session, and what it shows instead goes with it: closing the
+column or giving it another session drops the diff or the file. While a
+column shows something else its terminal is not drawn at all, so the
+Overview does not claim it for that frame.
 
 **A dragged row offers only what it can do.** With one column open it offers
 "replace" over most of it and "open beside" over its right part; with two it

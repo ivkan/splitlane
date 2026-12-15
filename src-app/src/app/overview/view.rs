@@ -9,7 +9,7 @@
 //! terminal the way `splitlane read` reads it, and re-read only when the
 //! terminal has printed something since.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use gpui::{
     AnyElement, ClickEvent, Context, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
@@ -79,6 +79,9 @@ pub(crate) struct OverviewState {
     /// The column the Files tree is open in. The tree itself is the app's
     /// one tree; see `overview::files`.
     pub(crate) files: Option<SessionKey>,
+    /// What a column shows in place of its session's terminal, by session:
+    /// its diff, or a file picked in its tree. See `overview::files`.
+    pub(crate) in_column: HashMap<SessionKey, crate::app::overview::files::InColumn>,
 }
 
 /// A row of the queue, dragged onto the sessions on the right.
@@ -405,6 +408,7 @@ impl SplitlaneApp {
         let Some(terminal) = self.overview_terminal(key, cx) else {
             return false;
         };
+        self.overview_show_terminal(key, cx);
         self.overview_select(key, cx);
         cx.defer(move |cx| {
             crate::app::ipc_handler::with_app_window(cx, |window, cx| {
@@ -931,6 +935,7 @@ impl SplitlaneApp {
             self.go_to_stop(stop, window, cx);
             return;
         };
+        self.overview_show_terminal(key, cx);
         self.overview_select(key, cx);
         gpui::Focusable::focus_handle(terminal.read(cx), cx).focus(window, cx);
     }
@@ -2696,6 +2701,15 @@ impl SplitlaneApp {
         };
         let state = fact.state;
         let files_open = self.overview_files_owner() == Some(key);
+        let instead = self
+            .overview
+            .as_ref()
+            .and_then(|state| state.in_column.get(&key))
+            .cloned();
+        let diff_open = matches!(
+            instead,
+            Some(crate::app::overview::files::InColumn::Diff(_))
+        );
         let unread = fact.unread_secs.is_some();
         let name = fact.name.clone();
         let at = place.at;
@@ -2820,6 +2834,28 @@ impl SplitlaneApp {
                         cx.stop_propagation();
                     })),
             )
+            .when(instead.is_some(), |header| {
+                header.child(
+                    button("overview-show-terminal", "")
+                        .px(tok::space::MD)
+                        .tooltip(crate::ui_primitives::text_tooltip("Back to the terminal"))
+                        .child(
+                            gpui::svg()
+                                .size(tok::mono::LABEL)
+                                .path("icons/terminal.svg")
+                                .text_color(ui.text),
+                        )
+                        .when(place.current.is_none(), |back| back.child("Terminal"))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            this.overview_show_terminal(key, cx);
+                            if let Some(terminal) = this.overview_terminal(key, cx) {
+                                gpui::Focusable::focus_handle(terminal.read(cx), cx)
+                                    .focus(window, cx);
+                            }
+                            cx.stop_propagation();
+                        })),
+                )
+            })
             .when(is_repo, |header| {
                 // Beside another session the icon says it, leaving the
                 // column's name its room.
@@ -2836,12 +2872,19 @@ impl SplitlaneApp {
                 } else {
                     button("overview-review-diff", "Review diff")
                 };
-                header.child(review.on_click(cx.listener(
-                    move |this, _: &ClickEvent, window, cx| {
-                        this.close_overview(window, cx);
-                        this.open_container_diff_surface(ws_idx, cx);
-                    },
-                )))
+                let review = review
+                    .when(diff_open, |review| {
+                        review.border_color(ui.focus_border).bg(ui.subtle)
+                    })
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        if let Some(focus) = this.overview_toggle_diff(key, ws_idx, cx) {
+                            focus.focus(window, cx);
+                        } else if let Some(terminal) = this.overview_terminal(key, cx) {
+                            gpui::Focusable::focus_handle(terminal.read(cx), cx).focus(window, cx);
+                        }
+                        cx.stop_propagation();
+                    }));
+                header.child(review)
             })
             .when_some(stop_thread, |header, thread_id| {
                 header.child(
@@ -2884,7 +2927,11 @@ impl SplitlaneApp {
         // pane draws while the Overview is open, so this is the view's only
         // place on screen, and typing, scrolling and selecting work as in
         // its pane.
-        let live = self.overview_terminal(key, cx);
+        // A diff or a file shown instead leaves the terminal undrawn, and
+        // so unclaimed by the Overview this frame.
+        let live = self
+            .overview_terminal(key, cx)
+            .filter(|_| instead.is_none());
         // A program on the main screen keeps its pane's size (see
         // `overview_hold`), so its grid is given exactly its own room: it
         // scrolls sideways when the pane is the wider, and when the pane is
@@ -2905,8 +2952,11 @@ impl SplitlaneApp {
             .overflow_x_scroll()
             .overflow_y_hidden();
         let files = files_open.then(|| self.render_files_in_column(cx));
-        let screen = match live {
-            Some(live) => {
+        let screen = match (instead, live) {
+            (Some(instead), _) => {
+                screen.child(div().flex_none().size_full().child(instead.element()))
+            }
+            (None, Some(live)) => {
                 let grid = div().flex_none();
                 let grid = match held {
                     Some((width, height)) => grid.w(width).h(height),
@@ -2916,7 +2966,7 @@ impl SplitlaneApp {
             }
             // A session this window has no terminal for, such as one opened
             // from the phone and never shown: its pane can still open it.
-            None => screen.items_center().justify_center().child(
+            (None, None) => screen.items_center().justify_center().child(
                 div()
                     .text_size(tok::text::CAPTION)
                     .text_color(ui.muted)

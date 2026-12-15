@@ -9,10 +9,27 @@
 
 use std::path::PathBuf;
 
-use gpui::Context;
+use gpui::{AppContext, Context};
 
 use crate::SplitlaneApp;
 use crate::app::overview::model::SessionKey;
+
+/// What a column shows in its session's terminal's place.
+#[derive(Clone)]
+pub(crate) enum InColumn {
+    Diff(gpui::Entity<crate::diff::DiffView>),
+    File(gpui::Entity<crate::file_view::FileView>),
+}
+
+impl InColumn {
+    pub(crate) fn element(&self) -> gpui::AnyElement {
+        use gpui::IntoElement;
+        match self {
+            InColumn::Diff(view) => view.clone().into_any_element(),
+            InColumn::File(view) => view.clone().into_any_element(),
+        }
+    }
+}
 
 impl SplitlaneApp {
     /// The column whose session the open tree belongs to, if any.
@@ -71,14 +88,79 @@ impl SplitlaneApp {
         }
     }
 
-    /// A file picked in a column's tree. There is no pane in the Overview to
-    /// open it in, so it goes where its context menu would send it: the
-    /// editor for source, the system's app for the rest.
+    /// A file picked in a column's tree shows in that column, in the
+    /// terminal's place, as it would in a pane; the header's `Terminal`
+    /// brings the session back. The keyboard stays in the tree, so the
+    /// next file is an arrow away.
     pub(crate) fn overview_open_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        if crate::file_view::path_opens_in_an_editor(&path) {
-            self.open_path_in_editor(path, cx);
-        } else if let Err(err) = crate::app::workspace_ops::open_in_default_app(&path) {
-            self.show_toast(err, cx);
+        let Some(owner) = self.overview_files_owner() else {
+            return;
+        };
+        let shown = self
+            .overview
+            .as_ref()
+            .and_then(|state| state.in_column.get(&owner))
+            .is_some_and(|instead| match instead {
+                InColumn::File(view) => view.read(cx).path == path,
+                InColumn::Diff(_) => false,
+            });
+        if !shown {
+            let view = cx.new(|cx| crate::file_view::FileView::open(path, cx));
+            if let Some(state) = self.overview.as_mut() {
+                state.in_column.insert(owner, InColumn::File(view));
+            }
+        }
+        cx.notify();
+    }
+
+    /// `Review diff`: the session's changes in its column, in the
+    /// terminal's place, or the terminal back when they are already there.
+    /// Returns where the keyboard goes when the diff opens.
+    ///
+    /// The diff is of the session's own directory - its worktree, if it
+    /// has one - not of its project's main checkout.
+    pub(crate) fn overview_toggle_diff(
+        &mut self,
+        key: SessionKey,
+        ws_idx: usize,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::FocusHandle> {
+        let showing = self
+            .overview
+            .as_ref()
+            .and_then(|state| state.in_column.get(&key))
+            .is_some_and(|instead| matches!(instead, InColumn::Diff(_)));
+        if showing {
+            self.overview_show_terminal(key, cx);
+            return None;
+        }
+        let ws = self.workspaces.get(ws_idx)?;
+        let Some(repo_root) = ws.repo_root.clone() else {
+            self.show_toast("No Git repository in this folder", cx);
+            return None;
+        };
+        let worktree = crate::diff::DiffWorktree {
+            path: self
+                .overview_session_dir(key, cx)
+                .unwrap_or_else(|| ws.worktree_root.clone()),
+            branch: ws.git_branch.clone(),
+            workspace_id: Some(ws.id),
+        };
+        let view = cx.new(|cx| crate::diff::DiffView::new(repo_root, vec![worktree], cx));
+        let focus = gpui::Focusable::focus_handle(view.read(cx), cx);
+        if let Some(state) = self.overview.as_mut() {
+            state.in_column.insert(key, InColumn::Diff(view));
+        }
+        cx.notify();
+        Some(focus)
+    }
+
+    /// The session's terminal back in its column.
+    pub(crate) fn overview_show_terminal(&mut self, key: SessionKey, cx: &mut Context<Self>) {
+        if let Some(state) = self.overview.as_mut()
+            && state.in_column.remove(&key).is_some()
+        {
+            cx.notify();
         }
     }
 
@@ -89,6 +171,10 @@ impl SplitlaneApp {
             && !open.contains(&owner)
         {
             self.close_files_sidebar(cx);
+        }
+        // So does what it showed instead of the terminal.
+        if let Some(state) = self.overview.as_mut() {
+            state.in_column.retain(|key, _| open.contains(key));
         }
     }
 }

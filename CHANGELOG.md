@@ -13,8 +13,8 @@ Notable changes to Splitlane are recorded here. The format follows
   them.
 - **A session's files, inside its column in the Overview.** `Files` in the
   column's header opens the tree of that session's own directory - its
-  worktree, if it has one - beside its terminal. A file picked there opens
-  in your editor, or in the system's app for the rest; `Esc` closes the tree.
+  worktree, if it has one - beside its terminal. A file picked there shows
+  in the column, in the terminal's place; `Esc` closes the tree.
   Beside another session, `Files` and `Review diff` show only their icons,
   leaving the session's name its room.
 - **A terminal from the Overview's new-session card.** `Terminal` sits after
@@ -48,6 +48,10 @@ Notable changes to Splitlane are recorded here. The format follows
   is open: a click in the sidebar, `⌥⇥`, a notification, the palette or
   `splitlane focus` shows it in the current column instead of leaving for
   its project's panes.
+- **`Review diff` in the Overview shows the session's changes in its
+  column,** in the terminal's place, instead of leaving for the project's
+  panes; `Terminal` in the header brings the terminal back. The diff is of
+  the session's own directory, its worktree if it has one.
 
 ### Fixed
 
