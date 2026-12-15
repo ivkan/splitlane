@@ -123,12 +123,10 @@ impl SplitlaneApp {
         }
     }
 
-    /// Clear the mark on every surface the active container is showing.
+    /// Clear the mark on every surface the Overview's columns are showing.
     ///
-    /// Once a frame, from `sync_surface_facts`. It walks the panes rather than
-    /// the records because the question is "what is on screen", and it reads
-    /// the pane's **active tab** - the same rule `pane_kind` and
-    /// `FocusedSurface` use, because a pane shows one surface at a time.
+    /// Once a frame, from `sync_surface_facts`. It asks the same question as
+    /// `surface_is_seen`, which sets the mark: what is on screen.
     fn clear_unseen_marks_on_screen(&mut self, cx: &mut gpui::Context<Self>) {
         // **The same question the mark asked**, and this half was missing: the
         // mark is set when `surface_is_seen` says no, which is `window_active()
@@ -141,21 +139,10 @@ impl SplitlaneApp {
             return;
         }
         let on_screen: Vec<u64> = self
-            .active_workspace()
-            .and_then(|container| container.root.as_ref())
-            .map(|root| {
-                root.collect_leaves()
-                    .iter()
-                    .filter_map(|pane| {
-                        let pane = pane.read(cx);
-                        pane.tabs
-                            .get(pane.selected_idx)
-                            .and_then(crate::pane::TabContent::as_terminal)
-                            .and_then(|view| view.read(cx).agent_thread_id)
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+            .terminals_on_screen(cx)
+            .iter()
+            .filter_map(|view| view.read(cx).agent_thread_id)
+            .collect();
         if on_screen.is_empty() {
             return;
         }

@@ -1,13 +1,10 @@
 //! The Overview screen: the queue of every session across projects on the
 //! left, the selected session on the right.
 //!
-//! It takes the whole main area, the way Settings does, so no pane is drawn
-//! while it is open. Showing a project's panes - a click in the rail, `Open in
-//! pane`, a jump to a waiting session - leaves it.
-//!
-//! The right side shows the selected session's screen as text, read from its
-//! terminal the way `splitlane read` reads it, and re-read only when the
-//! terminal has printed something since.
+//! It is the only mode: it is opened when the window mounts and never closes.
+//! Settings covers it while open. Terminals still live in their projects'
+//! panes, but no pane is drawn; the columns on the right draw the terminals
+//! of the sessions open there.
 
 use std::collections::{HashMap, HashSet};
 
@@ -350,7 +347,15 @@ impl SplitlaneApp {
             state.snapshot = None;
         }
         if let SessionKey::Surface(thread_id) = key {
-            self.clear_unseen_mark(thread_id, cx);
+            // A column showing a diff or a file instead does not show what
+            // the run ended with, so the mark stays until the terminal is.
+            let terminal_shown = self
+                .overview
+                .as_ref()
+                .is_some_and(|state| !state.in_column.contains_key(&key));
+            if terminal_shown {
+                self.clear_unseen_mark(thread_id, cx);
+            }
             self.read_prompts_of(thread_id, cx);
         }
         self.save_session(cx);
@@ -956,7 +961,7 @@ impl SplitlaneApp {
     fn overview_terminal(
         &self,
         key: SessionKey,
-        cx: &Context<Self>,
+        cx: &gpui::App,
     ) -> Option<gpui::Entity<crate::terminal::TerminalView>> {
         match key {
             SessionKey::Surface(thread_id) => self.terminal_of(thread_id, cx),
@@ -966,6 +971,29 @@ impl SplitlaneApp {
                 .map(|(terminal, _)| terminal)
                 .find(|terminal| terminal.entity_id().as_u64() == surface_id),
         }
+    }
+
+    /// The terminals on screen: those the Overview's columns draw, which
+    /// is nowhere while Settings covers it. A column showing a diff or a
+    /// file instead does not show its terminal. Panes hold terminals too,
+    /// but nothing draws a pane, so a session in one is not seen.
+    pub(crate) fn terminals_on_screen(
+        &self,
+        cx: &gpui::App,
+    ) -> Vec<gpui::Entity<crate::terminal::TerminalView>> {
+        if self.settings_section.is_some() {
+            return Vec::new();
+        }
+        let Some(state) = self.overview.as_ref() else {
+            return Vec::new();
+        };
+        state
+            .panes
+            .keys()
+            .iter()
+            .filter(|key| !state.in_column.contains_key(key))
+            .filter_map(|&key| self.overview_terminal(key, cx))
+            .collect()
     }
 
     /// `⏎`, a double click, and a choice that asks what to type instead:
