@@ -18,11 +18,9 @@
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="assets/images/hero-light.png" />
-  <img src="assets/images/hero-dark.png" alt="Splitlane's Overview with three Claude Code sessions in one project. The queue in the middle lists the session tests under Needs you; on the right, two columns: tests showing Claude Code's permission prompt for npm test, its header reading 'waiting for you', and json-export at work beside it." width="100%" />
+  <img src="assets/images/hero-dark.png" alt="Splitlane's Overview with three Claude Code sessions in one project. The queue in the middle lists the session tests under Needs you; on the right, two columns: tests showing Claude Code's permission prompt for npm test, its header reading 'waiting for you', and json-export beside it, finished." width="100%" />
 </picture>
-<p align="center"><sub>Three agents in one project. One is asking to run <code>npm test</code>, and the queue puts it first; its terminal is open on the right beside another at work.</sub></p>
-
-https://github.com/user-attachments/assets/8dbb4e22-822f-4928-90e0-1b394e192eb1
+<p align="center"><sub>Three agents in one project. One is asking to run <code>npm test</code>, and the queue puts it first; its terminal is open on the right, beside one that has finished.</sub></p>
 
 Splitlane is a native desktop app for supervising several CLI coding agents at
 once. Every agent runs in a real terminal, exactly as it would in your own. What Splitlane adds is the part a terminal cannot tell you: which
