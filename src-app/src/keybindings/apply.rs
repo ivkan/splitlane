@@ -112,7 +112,7 @@ pub fn apply_keybindings(cx: &mut App, user_shortcuts: &HashMap<String, String>)
     // one of these keys (for a *different* action) would otherwise stay active
     // alongside the override → GPUI-ambiguous double binding (the root cause at
     // the old `apply.rs:86`, e.g. a default `ctrl-shift-f → toggle_search`
-    // surviving next to a user `ctrl-shift-f → close_pane`). Drop it: a chord
+    // surviving next to a user `ctrl-shift-f → close_workspace`). Drop it: a chord
     // belongs to exactly one action, last writer wins.
     let user_bound_canonical: std::collections::HashSet<Keystroke> = user_shortcuts
         .iter()
@@ -178,55 +178,8 @@ pub fn apply_keybindings(cx: &mut App, user_shortcuts: &HashMap<String, String>)
 
 #[cfg(test)]
 mod tests {
-    /// `\u{2325}A` toggles the rail's filter only where it cannot be text:
-    /// with a terminal, its find bar or a text field anywhere on the focus
-    /// path, the key goes to them.
-    #[test]
-    fn the_active_only_chord_never_fires_inside_a_terminal() {
-        let predicate =
-            gpui::KeyBindingContextPredicate::parse(super::super::registry::OUTSIDE_TEXT_ENTRY)
-                .expect("the predicate parses");
-        let path = |names: &[&str]| -> Vec<gpui::KeyContext> {
-            names
-                .iter()
-                .map(|name| gpui::KeyContext::parse(name).expect("a context parses"))
-                .collect()
-        };
-        assert!(predicate.depth_of(&path(&["SplitlaneWindow"])).is_some());
-        assert!(
-            predicate
-                .depth_of(&path(&["SplitlaneWindow", "RailGroup"]))
-                .is_some()
-        );
-        assert!(
-            predicate
-                .depth_of(&path(&["SplitlaneWindow", "DiffView"]))
-                .is_some()
-        );
-        assert!(
-            predicate
-                .depth_of(&path(&["SplitlaneWindow", "Terminal"]))
-                .is_none()
-        );
-        assert!(
-            predicate
-                .depth_of(&path(&["SplitlaneWindow", "Terminal", "Search"]))
-                .is_none()
-        );
-        assert!(
-            predicate
-                .depth_of(&path(&["SplitlaneWindow", "TextInput"]))
-                .is_none()
-        );
-        assert!(
-            predicate
-                .depth_of(&path(&["SplitlaneWindow", "SplitlaneTextArea"]))
-                .is_none()
-        );
-    }
-
     use super::*;
-    use crate::SplitHorizontally;
+    use crate::NewWorkspace;
 
     #[test]
     fn normalize_keystroke_converts_plus_to_dash() {
@@ -268,7 +221,7 @@ mod tests {
     fn secondary_binding_parses_successfully() {
         // make_binding accepts the `secondary` prefix on both
         // platforms. GPUI's Keystroke::parse resolves it internally.
-        let binding = make_binding("secondary-shift-d", Box::new(SplitHorizontally), None);
+        let binding = make_binding("secondary-shift-d", Box::new(NewWorkspace), None);
         assert!(
             binding.is_some(),
             "secondary-shift-d must parse into a valid KeyBinding"
@@ -321,10 +274,10 @@ mod tests {
 
     #[test]
     fn cmd_override_parses_on_any_platform() {
-        // A user writing `"split_horizontally": "cmd-shift-d"` in
+        // A user writing `"new_workspace": "cmd-shift-d"` in
         // splitlane.json must produce a valid binding on Linux as well as
         // macOS (GPUI accepts `cmd` as a synonym for the platform modifier).
-        let binding = make_binding("cmd-shift-d", Box::new(SplitHorizontally), None);
+        let binding = make_binding("cmd-shift-d", Box::new(NewWorkspace), None);
         assert!(
             binding.is_some(),
             "cmd-shift-d override must parse on any platform"

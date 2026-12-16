@@ -64,6 +64,21 @@ Notable changes to Splitlane are recorded here. The format follows
   panes; `Terminal` in the header brings the terminal back. The diff is of
   the session's own directory, its worktree if it has one.
 
+### Removed
+
+- **The pane keyboard actions:** `split_horizontally`, `split_vertically`,
+  `add_pane` (and its old name `toggle_split`), `close_pane`,
+  `undo_close_pane`, `new_tab`, `close_tab`, `focus_left`, `focus_right`,
+  `focus_up`, `focus_down`, `focus_previous_pane`, `toggle_zoom`,
+  `layout_even_horizontal`, `layout_even_vertical`, `layout_grid`,
+  `split_equalize`, `swap_pane`, `open_composer`, `toggle_broadcast_member`,
+  `open_broadcast_groups`, `toggle_active_only`, `collapse_rail_group`,
+  `expand_rail_group`, `rename_rail_group` and `open_multi_diff`. Nothing
+  draws panes any more, so they acted on panes you could not see or showed a
+  toast that meant nothing, and `⌘W` (`close_tab`) closed the session shown
+  in an Overview column. Their default chords are free. A `shortcuts` entry
+  that names one of them is skipped with a warning when the config loads.
+
 ### Fixed
 
 - **An agent idle beside a background command is in the Overview's Working,**

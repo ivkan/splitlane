@@ -24,12 +24,12 @@
 //! Module layout:
 //! - [`tree`] - core types, constants, ratio helpers, `new_split`
 //! - [`mutations`] - `split_at_*` and `swap_panes`
-//! - [`close`] - `close_focused` and `remove_pane` (kept separate from
+//! - [`close`] - `remove_pane` (kept separate from
 //!   `mutations` for the 280 LOC cap)
-//! - [`queries`] - read-only traversal + `equalize_ratios`
+//! - [`queries`] - read-only traversal
 //! - [`render`] - GPUI flex rendering with drag-to-resize
 //! - [`presets`] - `from_panes_equal`, and the flattening normalizer
-//! - [`navigation`] - `FocusDirection`, `FocusNav`, focus movement
+//! - [`navigation`] - focus the first leaf
 //! - [`serde`] - `serialize` / `from_layout_node`
 //! - [`flip_watch`] - the log warning for a pane whose width will not settle
 
@@ -45,8 +45,6 @@ mod serde;
 mod tree;
 
 pub use grid::PaneForm;
-pub(crate) use grid::{GRID_CELLS, cells_worth_keeping};
-pub use navigation::{FocusDirection, FocusNav};
 pub(crate) use tree::DIVIDER_PX;
 /// Only the drag clamp uses this number in anger; it is re-exported for the
 /// test that keeps it distinct from the targeting ladder's 320px threshold,

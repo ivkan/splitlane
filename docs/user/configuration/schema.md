@@ -84,9 +84,9 @@ something in Settings.
 | `agent_stall_detection` | boolean or null | `true` | Marks an agent session as stalled when it has been working with no activity for longer than `agent_stall_threshold_secs`, and notifies once per stall. |
 | `agent_stall_threshold_secs` | integer or null | `60` | Silence, in seconds, before a session counts as stalled. Clamped to `30`-`86400`. The check runs every 30 seconds, so detection can lag by up to that much. |
 | `review_prefill_delay_ms` | integer or null | `2000` | How long the diff view's review waits before typing its prompt into a freshly started agent. The prompt is also copied to the clipboard. Clamped to `250`-`10000`. |
-| `submit_paste_delay_ms` | integer or null | `70` | Minimum pause between pasting text into an agent and pressing Enter to submit it (Send to agent, `splitlane send --submit`). Raise it if a slow agent swallows the Enter. Clamped to `10`-`5000`. |
+| `submit_paste_delay_ms` | integer or null | `70` | Minimum pause between pasting text into an agent and pressing Enter to submit it (`splitlane send --submit`). Raise it if a slow agent swallows the Enter. Clamped to `10`-`5000`. |
 | `check_for_updates` | boolean or null | `true` | `false` stops Splitlane from contacting the GitHub releases feed, at startup and on the four-hourly check after it. |
-| `shortcuts` | object | `{}` | Keybinding overrides, key chord -> action name, for example `{ "secondary-shift-a": "add_pane" }` (`secondary` is Cmd on macOS and Ctrl elsewhere). Map a chord to `"none"` to unbind it. Applied while running. Action names: [Keybindings](../keybindings.md). |
+| `shortcuts` | object | `{}` | Keybinding overrides, key chord -> action name, for example `{ "secondary-shift-a": "open_running" }` (`secondary` is Cmd on macOS and Ctrl elsewhere). Map a chord to `"none"` to unbind it. Applied while running. Action names: [Keybindings](../keybindings.md). |
 | `terminal` | object or null | see below | Terminal renderer and PTY settings. |
 | `agent_panel` | object or null | see below | Notification level, plus keys that currently have no effect. |
 | `telemetry` | object or null | see below | Usage-reporting consent. |
@@ -245,7 +245,7 @@ For reference, the shape the migration reads:
   "font_family": "JetBrainsMono NFM",
   "font_size": 12.0,
   "external_editor": "zed",
-  "shortcuts": { "secondary-shift-a": "add_pane" },
+  "shortcuts": { "secondary-shift-a": "open_running" },
   "terminal": {
     "scrollback_lines": 50000,
     "cursor_blink": "off"

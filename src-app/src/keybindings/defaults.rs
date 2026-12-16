@@ -60,25 +60,16 @@ const KEY_NEW_AGENT: &str = "ctrl-shift-n";
 
 /// All default keybindings. Order matches the original registration order.
 pub(super) const DEFAULTS: &[DefaultBinding] = &[
-    // App-global split/workspace bindings use the `secondary`
+    // App-global workspace bindings use the `secondary`
     // modifier so GPUI resolves to `cmd` on macOS and `ctrl` on Linux/Windows.
     // `secondary` keeps Linux on Ctrl+Shift+… (no user-visible regression)
     // while giving macOS users the expected Cmd+Shift+… shortcuts.
-    DefaultBinding {
-        key: "secondary-shift-d",
-        action_name: "split_horizontally",
-        context: None,
-    },
-    DefaultBinding {
-        key: "secondary-shift-e",
-        action_name: "split_vertically",
-        context: None,
-    },
-    DefaultBinding {
-        key: "secondary-shift-w",
-        action_name: "close_pane",
-        context: None,
-    },
+    //
+    // The pane chords (splits, pane and tab close, `alt`-arrow focus, zoom,
+    // the layout presets, swap, add pane, the Composer and broadcast groups,
+    // `Active only`, the rail group keys) were removed when the Overview became
+    // the only mode: nothing draws panes, and `secondary-w` closed the session
+    // shown in an Overview column. Their chords are free, not re-pointed.
     // The design's "Add project from folder" is `\u{21e7}\u{2318}O`.
     // Shift-bearing, so `secondary-shift-o` spells it on all three platforms
     // and shadows nothing. It used to sit on `secondary-shift-n`, which the
@@ -131,48 +122,12 @@ pub(super) const DEFAULTS: &[DefaultBinding] = &[
     // than re-pointed, the same call the two mode switchers got.
     // `next_workspace` stays in the registry and stays reachable from the
     // palette (every action stays reachable).
-    DefaultBinding {
-        key: "alt-left",
-        action_name: "focus_left",
-        context: None,
-    },
-    DefaultBinding {
-        key: "alt-right",
-        action_name: "focus_right",
-        context: None,
-    },
-    DefaultBinding {
-        key: "alt-up",
-        action_name: "focus_up",
-        context: None,
-    },
-    DefaultBinding {
-        key: "alt-down",
-        action_name: "focus_down",
-        context: None,
-    },
     // Cycle to the next pane whose agent waits
     // for input, cross-workspace. The design's chord is `\u{2325}\u{21e5}`;
     // see `KEY_JUMP_NEXT_WAITING` for why it is macOS-only.
     DefaultBinding {
         key: KEY_JUMP_NEXT_WAITING,
         action_name: "jump_next_waiting",
-        context: None,
-    },
-    // The design's "Previous pane" (`\u{2303}\u{21e5}`): a return to the pane
-    // focus came from, not a directional step. `ctrl-tab` is the same chord on
-    // all three platforms and no terminal claims it - it is also the chord
-    // `next_workspace` used to take on Linux and Windows, freed above.
-    DefaultBinding {
-        key: "ctrl-tab",
-        action_name: "focus_previous_pane",
-        context: None,
-    },
-    // The design's `\u{2325}\`. Alt-bearing, so it is the same chord
-    // everywhere and shadows no readline binding.
-    DefaultBinding {
-        key: "alt-\\",
-        action_name: "add_pane",
         context: None,
     },
     // The design's `\u{2318}N`, the keyboard half of the rail's `+ agent`.
@@ -245,21 +200,6 @@ pub(super) const DEFAULTS: &[DefaultBinding] = &[
         context: None,
     },
     DefaultBinding {
-        key: "secondary-shift-t",
-        action_name: "undo_close_pane",
-        context: None,
-    },
-    DefaultBinding {
-        key: "secondary-alt-t",
-        action_name: "new_tab",
-        context: None,
-    },
-    DefaultBinding {
-        key: "secondary-w",
-        action_name: "close_tab",
-        context: None,
-    },
-    DefaultBinding {
         key: "ctrl-shift-c",
         action_name: "terminal_copy",
         context: Some("Terminal"),
@@ -288,35 +228,6 @@ pub(super) const DEFAULTS: &[DefaultBinding] = &[
         key: "secondary-shift-down",
         action_name: "jump_next_prompt",
         context: Some("Terminal"),
-    },
-    DefaultBinding {
-        key: "secondary-shift-z",
-        action_name: "toggle_zoom",
-        context: None,
-    },
-    DefaultBinding {
-        key: "secondary-alt-1",
-        action_name: "layout_even_horizontal",
-        context: None,
-    },
-    DefaultBinding {
-        key: "secondary-alt-2",
-        action_name: "layout_even_vertical",
-        context: None,
-    },
-    // `secondary-alt-3` (main vertical) and `secondary-alt-4` (tiled) used to
-    // follow. Both actions are gone with the nested trees they drew; the two
-    // chords above are the Orientation control and are all a row-or-column
-    // container has to say.
-    DefaultBinding {
-        key: "secondary-shift-=",
-        action_name: "split_equalize",
-        context: None,
-    },
-    DefaultBinding {
-        key: "secondary-shift-s",
-        action_name: "swap_pane",
-        context: None,
     },
     DefaultBinding {
         key: "ctrl-shift-x",
@@ -477,34 +388,8 @@ pub(super) const DEFAULTS: &[DefaultBinding] = &[
         action_name: "diff_dismiss",
         context: Some("DiffView && !Terminal && !TextInput && !SplitlaneTextArea"),
     },
-    // Composer + broadcast
-    // groups. All three are unclaimed `secondary-shift-…` slots (taken set
-    // before this block: d/e/w/n/q/j/t/z/=/s/a/g) and none shadows a common
-    // shell/readline/TUI chord - Ctrl+Shift+Space/B/M mean nothing to
-    // readline, vim or nano. Remappable like every entry in this table.
-    //
-    // These five are scoped to `Terminal`: they act on a pane, and outside a
-    // focused pane they used to fire into a mode check and return silently.
-    // The context is the gate, and it is visible - the palette and the
-    // shortcuts screen both group by it.
-    DefaultBinding {
-        key: "secondary-shift-space",
-        action_name: "open_composer",
-        context: Some("Terminal"),
-    },
-    DefaultBinding {
-        key: "secondary-shift-b",
-        action_name: "toggle_broadcast_member",
-        context: Some("Terminal"),
-    },
-    DefaultBinding {
-        key: "secondary-shift-m",
-        action_name: "open_broadcast_groups",
-        context: Some("Terminal"),
-    },
     // The Overview + Launch Pad. `secondary-shift-k`
-    // and `secondary-shift-l` are unclaimed (taken set before this block:
-    // d/e/w/n/q/j/t/z/=/s/a/g/space/b/m) and shadow no shell/readline/TUI
+    // and `secondary-shift-l` shadow no shell/readline/TUI
     // chord (Ctrl+K kill-line is BARE ctrl, not ctrl+shift). The Overview's
     // chord works from anywhere: it opens the screen and closes it again, and
     // the screen itself holds the keyboard while it is open.
@@ -512,16 +397,6 @@ pub(super) const DEFAULTS: &[DefaultBinding] = &[
         key: "secondary-shift-k",
         action_name: "open_attention_queue",
         context: None,
-    },
-    // The rail's `Active only` filter, `\u{2325}A` per the design - but never
-    // while a terminal or a text field has the keyboard. Option+A types `\u{e5}`
-    // on a Mac layout and is Meta-A to anyone using Option as Meta, so a
-    // global binding would take a key the terminal needs. Outside those it
-    // is free on every platform.
-    DefaultBinding {
-        key: "alt-a",
-        action_name: "toggle_active_only",
-        context: Some(super::registry::OUTSIDE_TEXT_ENTRY),
     },
     // The Running sheet, `\u{2325}\u{2318}P` per the design. Global: it is
     // about the whole window, and a terminal has no use for the chord.
@@ -564,23 +439,6 @@ pub(super) const DEFAULTS: &[DefaultBinding] = &[
         key: "secondary-alt-q",
         action_name: "quit_and_stop",
         context: None,
-    },
-    // A project group's label, while it holds focus. Bare keys are safe here
-    // because the context is the label itself, never a terminal or a field.
-    DefaultBinding {
-        key: "left",
-        action_name: "collapse_rail_group",
-        context: Some("RailGroup"),
-    },
-    DefaultBinding {
-        key: "right",
-        action_name: "expand_rail_group",
-        context: Some("RailGroup"),
-    },
-    DefaultBinding {
-        key: "enter",
-        action_name: "rename_rail_group",
-        context: Some("RailGroup"),
     },
 ];
 
@@ -653,21 +511,18 @@ mod tests {
     fn default_bindings_cover_all_core_actions() {
         let action_names: Vec<&str> = DEFAULTS.iter().map(|d| d.action_name).collect();
         for name in &[
-            "split_horizontally",
-            "split_vertically",
-            "close_pane",
-            "focus_left",
-            "focus_right",
-            "focus_up",
-            "focus_down",
+            "new_workspace",
+            "close_workspace",
+            "jump_next_waiting",
             "terminal_copy",
             "terminal_paste",
-            "toggle_zoom",
             "toggle_copy_mode",
             "toggle_search",
-            "split_equalize",
-            "swap_pane",
-            "undo_close_pane",
+            "font_size_increase",
+            "font_size_decrease",
+            "font_size_reset",
+            "open_attention_queue",
+            "open_command_palette",
             "toggle_files_sidebar",
         ] {
             assert!(
@@ -681,11 +536,8 @@ mod tests {
 
     #[test]
     fn migrated_defaults_use_secondary() {
-        // The seven migrated actions must carry a `secondary-` prefix.
+        // The migrated actions must carry a `secondary-` prefix.
         let migrated = [
-            "split_horizontally",
-            "split_vertically",
-            "close_pane",
             "new_workspace",
             "close_workspace",
             "select_workspace_1",

@@ -328,15 +328,15 @@ mod tests {
     #[test]
     fn shortcut_filter_matches_description_action_name_and_group() {
         let entries = effective_shortcuts(&HashMap::new());
-        let split = entries
+        let new_project = entries
             .iter()
-            .find(|e| e.action_name == "split_horizontally")
-            .expect("split_horizontally is registered");
-        assert!(shortcut_matches(split, ""), "empty query matches all");
-        assert!(shortcut_matches(split, "split hor"));
-        assert!(shortcut_matches(split, "split_horizontally"));
-        assert!(shortcut_matches(split, "global"));
-        assert!(!shortcut_matches(split, "markdown"));
+            .find(|e| e.action_name == "new_workspace")
+            .expect("new_workspace is registered");
+        assert!(shortcut_matches(new_project, ""), "empty query matches all");
+        assert!(shortcut_matches(new_project, "new pro"));
+        assert!(shortcut_matches(new_project, "new_workspace"));
+        assert!(shortcut_matches(new_project, "global"));
+        assert!(!shortcut_matches(new_project, "markdown"));
 
         // Filtering narrows the groups, and the surviving rows keep their
         // original indices.
@@ -360,45 +360,44 @@ mod tests {
             .find(|e| e.action_name == "terminal_copy")
             .expect("terminal_copy is registered");
         assert_eq!(copy.context, "Terminal");
-        let split = entries
+        let new_project = entries
             .iter()
-            .find(|e| e.action_name == "split_horizontally")
-            .expect("split_horizontally is registered");
-        assert_eq!(split.context, "");
+            .find(|e| e.action_name == "new_workspace")
+            .expect("new_workspace is registered");
+        assert_eq!(new_project.context, "");
     }
 
     #[test]
     fn effective_shortcuts_defaults_include_core_actions() {
         let entries = effective_shortcuts(&HashMap::new());
         let descriptions: Vec<&str> = entries.iter().map(|e| e.description.as_str()).collect();
+        assert!(descriptions.contains(&"New project"), "Missing new project");
         assert!(
-            descriptions.contains(&"Split horizontal"),
-            "Missing split horizontal"
+            descriptions.contains(&"Close project"),
+            "Missing close project"
         );
-        assert!(
-            descriptions.contains(&"Split vertical"),
-            "Missing split vertical"
-        );
-        assert!(descriptions.contains(&"Close pane"), "Missing close pane");
         assert!(
             descriptions.contains(&"Next project"),
             "Missing next project"
         );
-        assert!(descriptions.contains(&"Focus left"), "Missing focus left");
+        assert!(
+            descriptions.contains(&"Command palette"),
+            "Missing command palette"
+        );
     }
 
     #[cfg(not(target_os = "macos"))]
     #[test]
     fn effective_shortcuts_user_override_replaces_key() {
         let mut overrides = HashMap::new();
-        overrides.insert("ctrl-alt-h".to_string(), "split_horizontally".to_string());
+        overrides.insert("ctrl-alt-h".to_string(), "new_workspace".to_string());
         let entries = effective_shortcuts(&overrides);
-        let split_h = entries
+        let new_project = entries
             .iter()
-            .find(|e| e.description == "Split horizontal")
-            .expect("Split horizontal should be in effective list");
+            .find(|e| e.description == "New project")
+            .expect("New project should be in effective list");
         assert_eq!(
-            split_h.key, "Ctrl+Alt+H",
+            new_project.key, "Ctrl+Alt+H",
             "User override should replace the default key"
         );
     }
@@ -425,14 +424,14 @@ mod tests {
         // `action_name` must reflect the shifted row, otherwise the editor
         // rebinds the wrong action.
         let mut overrides = HashMap::new();
-        overrides.insert("secondary-shift-d".to_string(), "none".to_string());
+        overrides.insert("secondary-shift-o".to_string(), "none".to_string());
         let entries = effective_shortcuts(&overrides);
         assert_eq!(
-            entries[0].action_name, "split_vertically",
+            entries[0].action_name, "close_workspace",
             "first row should be the second default after the first is unbound"
         );
         assert_ne!(
-            entries[0].action_name, "split_horizontally",
+            entries[0].action_name, "new_workspace",
             "indexing DEFAULTS[0] here would rebind the wrong (unbound) action"
         );
     }
@@ -440,28 +439,28 @@ mod tests {
     #[test]
     fn effective_shortcuts_none_unbinds_key() {
         let mut overrides = HashMap::new();
-        // The default is `secondary-shift-d`; unbinding requires the
+        // The default is `secondary-shift-o`; unbinding requires the
         // canonical default key string.
-        overrides.insert("secondary-shift-d".to_string(), "none".to_string());
+        overrides.insert("secondary-shift-o".to_string(), "none".to_string());
         let entries = effective_shortcuts(&overrides);
-        let split_h = entries
+        let new_project = entries
             .iter()
-            .find(|e| e.action_name == "split_horizontally")
+            .find(|e| e.action_name == "new_workspace")
             .expect("unbound actions remain visible for rebinding");
-        assert_eq!(split_h.key, "Unassigned");
+        assert_eq!(new_project.key, "Unassigned");
     }
 
     #[cfg(not(target_os = "macos"))]
     #[test]
     fn effective_shortcuts_none_unbinds_canonical_equivalent_key() {
         let mut overrides = HashMap::new();
-        overrides.insert("ctrl+shift+d".to_string(), "none".to_string());
+        overrides.insert("ctrl+shift+o".to_string(), "none".to_string());
         let entries = effective_shortcuts(&overrides);
-        let split_h = entries
+        let new_project = entries
             .iter()
-            .find(|e| e.action_name == "split_horizontally")
+            .find(|e| e.action_name == "new_workspace")
             .expect("unbound actions remain visible for rebinding");
-        assert_eq!(split_h.key, "Unassigned");
+        assert_eq!(new_project.key, "Unassigned");
     }
 
     #[test]
@@ -490,16 +489,16 @@ mod tests {
     #[test]
     fn effective_shortcuts_preserves_unoverridden_defaults() {
         let mut overrides = HashMap::new();
-        overrides.insert("ctrl+alt+h".to_string(), "split_horizontally".to_string());
+        overrides.insert("ctrl+alt+h".to_string(), "new_workspace".to_string());
         let entries = effective_shortcuts(&overrides);
-        // close_pane should still be at its default key. The default is
-        // `secondary-shift-w`, which renders as "Ctrl+Shift+W" on Linux.
+        // close_workspace should still be at its default key. The default is
+        // `secondary-shift-q`, which renders as "Ctrl+Shift+Q" on Linux.
         let close = entries
             .iter()
-            .find(|e| e.description == "Close pane")
-            .expect("Close pane should be in effective list");
+            .find(|e| e.description == "Close project")
+            .expect("Close project should be in effective list");
         assert_eq!(
-            close.key, "Ctrl+Shift+W",
+            close.key, "Ctrl+Shift+Q",
             "Unoverridden action should keep default key"
         );
     }

@@ -106,6 +106,6 @@ The delay before the prompt is typed is `review_prefill_delay_ms` in
 
 ## See also
 
-- [Layouts](layouts.md) - panes, zoom and where a surface opens
+- [Layouts](layouts.md) - the Overview's columns and where a session opens
 - [Keybindings](keybindings.md) - every default shortcut
 - [User guide](index.md)

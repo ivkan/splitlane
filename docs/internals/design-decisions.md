@@ -116,6 +116,11 @@ it.** Renaming an action silently unbinds every `shortcuts` override written
 against the old key. `registry::RENAMED` is the way out: one name is written
 down, listed and shown, and the old one is a door onto it.
 
+*Removed:* `add_pane`, its `toggle_split` alias and the other pane keyboard
+actions went when the Overview became the only mode. Nothing draws panes any
+more, so each one acted on a hidden pane. `RENAMED` stays, empty, for the next
+rename.
+
 **The name in a launcher row is `flex_1`, and that is load-bearing.** Its width
 comes from the flex algorithm, not from measuring the text: a content-basis
 label beside a `flex_1` spacer settles, inside this scrolling column, at a width
@@ -617,6 +622,10 @@ two shapes and a mode. The action is `layout_grid` and it has **no default
 chord**: every unclaimed letter left in a terminal-facing context is one a shell
 would rather have.
 
+*Removed:* the `layout_*` and `split_equalize` actions, and the grid's own
+re-orientation path, went with the other pane actions when the Overview became
+the only mode. The grid form itself is still a valid saved layout.
+
 `PresetLayout` has `Grid` (`"grid"`) so "save current layout as a preset" does
 not quietly turn a grid into a column. It is exactly 2x2, not an arbitrary grid,
 and an old word is not re-pointed to mean it. `workspace.up` takes `grid` and
@@ -790,7 +799,8 @@ no lines to point at.
 
 **`read only` is settled, not deferred.** The promise the badge makes is that
 *this app has no object you can lose*, which is why closing a pane needs no
-confirmation, why `⇧⌘W` is safe and why the empty state offers two buttons and
+confirmation, why `⇧⌘W` was safe (that chord, `close_pane`, was removed when
+the Overview became the only mode) and why the empty state offers two buttons and
 no warnings - an editable surface would introduce the first losable object and
 reopen every one of those decisions. The case an editor serves, where the edit
 is faster than the sentence, is served by **`⏎`** (`open_file_in_editor`),

@@ -683,12 +683,15 @@ mod tests {
     fn test_valid_minimal_config() {
         let json = r#"{
             "default_shell": "/bin/zsh",
-            "shortcuts": {"ctrl+t": "new_tab"},
+            "shortcuts": {"ctrl+t": "new_shell"},
             "commands": []
         }"#;
         let config = parse_and_validate(json);
         assert_eq!(config.default_shell, Some("/bin/zsh".to_string()));
-        assert_eq!(config.shortcuts.get("ctrl+t"), Some(&"new_tab".to_string()));
+        assert_eq!(
+            config.shortcuts.get("ctrl+t"),
+            Some(&"new_shell".to_string())
+        );
         assert!(config.commands.is_empty());
     }
 

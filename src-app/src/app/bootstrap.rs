@@ -1208,8 +1208,6 @@ impl SplitlaneApp {
             pending_palette_output: None,
             focused_pane_before: None,
             pane_focus_order: std::collections::HashMap::new(),
-            swap_source: None,
-            closed_panes: Vec::new(),
             show_about_dialog: false,
             show_theme_picker: false,
             theme_picker_query: String::new(),
@@ -1313,7 +1311,6 @@ impl SplitlaneApp {
                     )
                 })
                 .collect(),
-            composer_draft: None,
             command_palette: None,
             launcher_history: None,
             launcher_history_generation: 0,

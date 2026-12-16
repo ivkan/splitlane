@@ -682,21 +682,14 @@ impl SplitlaneApp {
                 cx.notify();
             }
             pane::PaneEvent::CloseSlot => {
-                // The header's `\u{d7}`. The same removal, plus the undo record -
-                // a slot the user closed on purpose is exactly the one they
-                // may want back (`undo_close_pane`).
+                // The header's `\u{d7}`.
                 //
                 // An agent surface in this slot is parked, not lost: its
                 // placement is derived from the tree, so dropping the leaf is
                 // all that "park it again" means.
-                let Some(ws_idx) = self
-                    .workspaces
-                    .iter()
-                    .position(|ws| ws.contains_pane(&pane))
-                else {
+                if !self.workspaces.iter().any(|ws| ws.contains_pane(&pane)) {
                     return;
-                };
-                self.record_closed_pane(&pane, ws_idx, cx);
+                }
                 self.drop_pane_from_layout(&pane, cx);
             }
             pane::PaneEvent::SurfaceRenamed {
@@ -939,9 +932,6 @@ impl SplitlaneApp {
                 }
             }
             terminal::TerminalEvent::HostSessionChanged => self.save_session(cx),
-            terminal::TerminalEvent::CancelSwapMode => {
-                self.cancel_swap_mode(cx);
-            }
             terminal::TerminalEvent::SelectionCopied => {
                 self.show_toast("Copied", cx);
             }

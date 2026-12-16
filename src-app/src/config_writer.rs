@@ -421,10 +421,10 @@ mod tests {
     #[test]
     fn merge_shortcut_dedupes_prior_key_for_same_action() {
         // Rebinding an action moves its key: the old key must not stay live.
-        let mut m = shortcuts(&[("ctrl-alt-h", "split_horizontally")]);
-        merge_shortcut(&mut m, "ctrl-alt-j", "split_horizontally");
+        let mut m = shortcuts(&[("ctrl-alt-h", "new_workspace")]);
+        merge_shortcut(&mut m, "ctrl-alt-j", "new_workspace");
         assert!(!m.contains_key("ctrl-alt-h"), "old key should be removed");
-        assert_eq!(m["ctrl-alt-j"], json!("split_horizontally"));
+        assert_eq!(m["ctrl-alt-j"], json!("new_workspace"));
         assert_eq!(m.len(), 1);
     }
 
@@ -433,8 +433,8 @@ mod tests {
         // Binding a key already owned by another action must evict the
         // previous owner, not leave both entries live (GPUI double binding).
         let mut m = shortcuts(&[("ctrl-shift-f", "toggle_search")]);
-        merge_shortcut(&mut m, "ctrl-shift-f", "close_pane");
-        assert_eq!(m["ctrl-shift-f"], json!("close_pane"));
+        merge_shortcut(&mut m, "ctrl-shift-f", "close_workspace");
+        assert_eq!(m["ctrl-shift-f"], json!("close_workspace"));
         assert_eq!(m.len(), 1, "no leftover binding for the evicted action");
     }
 
@@ -443,12 +443,12 @@ mod tests {
         // A stored "+"-separated key and a recorded "-"-separated key denote
         // the same chord; the collision filter must collapse them.
         let mut m = shortcuts(&[("ctrl+shift+f", "toggle_search")]);
-        merge_shortcut(&mut m, "ctrl-shift-f", "close_pane");
+        merge_shortcut(&mut m, "ctrl-shift-f", "close_workspace");
         assert!(
             !m.contains_key("ctrl+shift+f"),
             "the '+'-separated variant must be evicted"
         );
-        assert_eq!(m["ctrl-shift-f"], json!("close_pane"));
+        assert_eq!(m["ctrl-shift-f"], json!("close_workspace"));
         assert_eq!(m.len(), 1);
     }
 
