@@ -104,4 +104,27 @@ impl SplitlaneApp {
         gpui::Focusable::focus_handle(terminal.read(cx), cx).focus(window, cx);
         true
     }
+
+    /// A rename whose session has left every column is committed: its field
+    /// is drawn only in the column's title, and a field nobody can see must
+    /// not keep the keyboard. Committed rather than dropped, because what was
+    /// typed is what the person meant; the rail's field does the same when a
+    /// click lands elsewhere.
+    pub(crate) fn overview_settle_rename(&mut self, cx: &mut Context<Self>) {
+        let Some(crate::app::agents_sidebar::AgentsRenameTarget::Thread { .. }) =
+            self.agents_view.agents_renaming
+        else {
+            return;
+        };
+        let shown = self.overview.as_ref().is_some_and(|state| {
+            state
+                .panes
+                .keys()
+                .iter()
+                .any(|&key| self.overview_rename_input(key).is_some())
+        });
+        if !shown {
+            self.commit_agents_rename(cx);
+        }
+    }
 }

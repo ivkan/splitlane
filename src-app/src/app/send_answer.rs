@@ -278,8 +278,15 @@ impl SplitlaneApp {
         let source_title = thread.title.clone();
         let label = destination.label.clone();
         let target = destination.terminal.downgrade();
+        // Only a session in a column is offered, but the column can have
+        // closed since the menu was drawn; the keyboard must not follow it
+        // into a terminal nothing draws.
         if !self.overview_focus_terminal(&destination.terminal, window, cx) {
-            self.focus_surface_by_id(destination.terminal.entity_id().as_u64(), window, cx);
+            self.show_toast(
+                format!("{label} is no longer on screen; nothing was sent"),
+                cx,
+            );
+            return;
         }
 
         cx.spawn(async move |this, cx| {
@@ -316,6 +323,12 @@ impl SplitlaneApp {
                 // gone has nobody to read what arrives.
                 if terminal.read(cx).terminal.exited.is_some() {
                     app.show_toast(format!("{label} has exited; nothing was sent"), cx);
+                    return;
+                }
+                // And whether it is still on screen: the answer is meant to
+                // land where the person is looking.
+                if !app.terminals_on_screen(cx).contains(&terminal) {
+                    app.show_toast(format!("{label} is no longer on screen; nothing was sent"), cx);
                     return;
                 }
                 let bracketed = terminal.read(cx).bracketed_paste_enabled();

@@ -1667,6 +1667,7 @@ impl SplitlaneApp {
     ) -> AnyElement {
         let _ = window;
         let ui = crate::theme::ui_colors();
+        self.overview_settle_rename(cx);
         if !cx.has_active_drag()
             && let Some(state) = self.overview.as_mut()
         {
