@@ -993,9 +993,13 @@ impl SplitlaneApp {
     pub(crate) fn handle_new_home_agent(
         &mut self,
         _: &crate::NewHomeAgent,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.overview_open() {
+            self.overview_new_chat(window, cx);
+            return;
+        }
         self.start_new_chat(cx);
     }
 
@@ -1038,10 +1042,20 @@ impl SplitlaneApp {
     pub(crate) fn handle_new_shell(
         &mut self,
         _: &crate::NewShell,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.workspaces.is_empty() {
+            return;
+        }
+        // In the Overview: the project of the session in the current column,
+        // else the one the window last chose, and the shell opens in the
+        // column - a shell started in a pane would be drawn nowhere.
+        if self.overview_open() {
+            let ws_idx = self
+                .overview_current_session(cx)
+                .map_or(self.active_idx, |(_, ws_idx)| ws_idx);
+            self.overview_new_shell(ws_idx, window, cx);
             return;
         }
         let ws_idx = self.active_idx;

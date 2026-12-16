@@ -7,13 +7,13 @@
 use gpui::Action;
 
 use crate::{
-    ClearScrollHistory, CloseWindow, CloseWorkspace, CopyWorkspacePath, DiffFullWindow,
-    DismissSearch, JumpNextPrompt, JumpNextWaiting, JumpPrevPrompt, MarkdownCopy,
-    MarkdownFindDismiss, MarkdownFindNext, MarkdownFindOpen, MarkdownFindPrev,
-    MarkdownScrollPageDown, MarkdownScrollPageUp, NewWorkspace, NextWorkspace, OpenFileInEditor,
-    OpenWorkspaceInCursor, OpenWorkspaceInVsCode, OpenWorkspaceInWindsurf, OpenWorkspaceInZed,
-    Quit, QuitAndStop, ResetTerminal, RevealWorkspaceInFileManager, ScrollPageDown, ScrollPageUp,
-    SearchNext, SearchPrev, SelectWorkspace1, SelectWorkspace2, SelectWorkspace3, SelectWorkspace4,
+    ClearScrollHistory, CloseWindow, CloseWorkspace, CopyWorkspacePath, DismissSearch,
+    JumpNextPrompt, JumpNextWaiting, JumpPrevPrompt, MarkdownCopy, MarkdownFindDismiss,
+    MarkdownFindNext, MarkdownFindOpen, MarkdownFindPrev, MarkdownScrollPageDown,
+    MarkdownScrollPageUp, NewWorkspace, NextWorkspace, OpenFileInEditor, OpenWorkspaceInCursor,
+    OpenWorkspaceInVsCode, OpenWorkspaceInWindsurf, OpenWorkspaceInZed, Quit, QuitAndStop,
+    ResetTerminal, RevealWorkspaceInFileManager, ScrollPageDown, ScrollPageUp, SearchNext,
+    SearchPrev, SelectWorkspace1, SelectWorkspace2, SelectWorkspace3, SelectWorkspace4,
     SelectWorkspace5, SelectWorkspace6, SelectWorkspace7, SelectWorkspace8, SelectWorkspace9,
     TerminalCopy, TerminalPaste, ToggleCopyMode, ToggleSearch, ToggleSearchCase, ToggleSearchRegex,
 };
@@ -250,14 +250,6 @@ pub(super) const ACTIONS: &[ActionMeta] = &[
     // button and no chord, and every unclaimed letter left in the Search
     // context is one a shell would rather have. Reachable from the palette,
     // which is what keeps "Unassigned" from meaning "unavailable".
-    // The design gives `⤢` a button on the Review header and no chord.
-    // Unassigned, and reachable from the palette.
-    ActionMeta {
-        name: "diff_full_window",
-        factory: || Box::new(DiffFullWindow),
-        context: "Global",
-        description: "Give the review the whole window",
-    },
     ActionMeta {
         name: "toggle_search_case",
         factory: || Box::new(ToggleSearchCase),

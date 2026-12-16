@@ -966,28 +966,6 @@ struct DiffModeState {
     /// panel. Observed at construction so each keystroke re-renders the
     /// sidebar (which recomputes the visible matches by path substring).
     diff_file_filter: gpui::Entity<crate::widgets::text_input::TextInput>,
-    /// `⤢`: what the window looked like before the review took it over, or
-    /// `None` when it has not. The gesture is a toggle, and a toggle that
-    /// cannot say what it undid is a one-way door.
-    diff_full_window: Option<DiffFullWindowState>,
-}
-
-/// What `⤢` has to put back: the Files panel it closed, and the container whose
-/// panes it collapsed to one.
-///
-/// The design calls `⤢` "the full-window gesture" and says pressing it again
-/// restores the previous panes - so the state it displaced is recorded rather
-/// than recomputed, which is the only way "previous" can mean the same thing
-/// twice.
-pub(crate) struct DiffFullWindowState {
-    /// Whether the Files panel was open when the gesture ran. The diff has its
-    /// own file list, so the panel is closed either way; only reopening it is
-    /// conditional.
-    files_sidebar_was_open: bool,
-    /// The container whose panes were collapsed to the one showing the review,
-    /// or `None` when the review was already the whole content area (the
-    /// container's parked `Changes` surface).
-    zoomed_container: Option<u64>,
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -2522,7 +2500,6 @@ impl Render for SplitlaneApp {
             .on_action(cx.listener(Self::handle_next_workspace))
             .on_action(cx.listener(Self::handle_open_file_in_editor))
             .on_action(cx.listener(Self::handle_open_diff_view))
-            .on_action(cx.listener(Self::handle_diff_full_window))
             .on_action(cx.listener(Self::handle_ws1))
             .on_action(cx.listener(Self::handle_ws2))
             .on_action(cx.listener(Self::handle_ws3))

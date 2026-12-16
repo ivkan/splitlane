@@ -187,7 +187,12 @@ impl SplitlaneApp {
             self.reroot_files_tree(cx);
         }
         if let Some(pane) = focus_pane {
-            self.pending_pane_focus = Some(pane);
+            // The Overview is the only place a session is seen: the focused
+            // one opens in its column, as with `splitlane up`. A pane that
+            // has no terminal is left to take the keyboard as before.
+            if !self.overview_takes_pane_tab(&pane, 0, cx) {
+                self.pending_pane_focus = Some(pane);
+            }
         }
         for (pane_idx, (terminal, command, prompt)) in launches.into_iter().enumerate() {
             if let Some(command) = command {

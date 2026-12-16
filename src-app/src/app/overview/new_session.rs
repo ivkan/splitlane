@@ -153,6 +153,34 @@ impl SplitlaneApp {
         cx.notify();
     }
 
+    /// `New chat` in the Overview: the card, on General. The chat flow used
+    /// to put an agent picker in a pane of General, and nothing draws panes.
+    pub(crate) fn overview_new_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let card_open = self
+            .overview
+            .as_ref()
+            .is_some_and(|state| state.new_session.is_some());
+        if !card_open {
+            self.toggle_overview_new_session(window, cx);
+        }
+        if let Some(general) = self.general_idx() {
+            self.choose_new_session_project(general, cx);
+        }
+    }
+
+    /// `New shell` in the Overview: a terminal in `ws_idx`, opened in the
+    /// current column with the keyboard in it.
+    pub(crate) fn overview_new_shell(
+        &mut self,
+        ws_idx: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(thread_id) = self.start_overview_shell(ws_idx, None, cx) {
+            self.overview_open_here(SessionKey::Surface(thread_id), window, cx);
+        }
+    }
+
     fn close_overview_new_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(state) = self.overview.as_mut() {
             state.new_session = None;

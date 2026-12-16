@@ -47,8 +47,6 @@ From left to right:
 - **Collapse all** / **Expand all** folds every file in the diff to its header
   or opens them again.
 - The layout chip, **unified** or **side by side**. `u` toggles it.
-- `⤢` - give the review the whole window: zooms the diff's pane and closes the
-  Files panel. Press it again to put both back.
 
 ## The file list
 

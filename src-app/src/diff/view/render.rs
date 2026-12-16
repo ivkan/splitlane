@@ -984,20 +984,6 @@ impl DiffView {
                         ViewMode::Split => "side by side",
                     }),
             )
-            .child(
-                crate::ui_primitives::icon_button_md(
-                    "diff-full-window",
-                    "icons/arrows-diagonal.svg",
-                    ui.muted,
-                    ui.text.opacity(0.12),
-                )
-                .tooltip(crate::ui_primitives::text_tooltip(
-                    "Give the review the whole window",
-                ))
-                .on_click(cx.listener(|_this, _: &ClickEvent, window, cx| {
-                    window.dispatch_action(Box::new(crate::DiffFullWindow), cx);
-                })),
-            )
     }
 
     /// "vs <branch>", or "vs working tree" when no revision resolved - the
