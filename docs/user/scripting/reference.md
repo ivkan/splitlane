@@ -64,8 +64,10 @@ configuration files:
   Opened from outside a pane, it goes into an empty pane, or a new pane where
   one fits. Either way it goes into the rail with no pane when there is no
   such place; it never takes the place of what a pane is showing, and the
-  keyboard stays where it was. `--parked` asks for the rail,
-  `--pane` for a pane or a refusal. The answer carries `runs_ended`, the
+  keyboard stays where it was. `--parked` asks for the rail. `--pane` asks
+  for a pane and is no longer refused when there is none: the Overview shows
+  every session in its queue and nothing draws panes, so the session opens in
+  the rail. The answer carries `runs_ended`, the
   number to pass to `wait --after`. A session opened by a session may open
   sessions of its own; those open none. A session a person opened and every
   session under it have at most eight running at a time between them.
@@ -100,7 +102,9 @@ configuration files:
   already showing one of its opener's sessions, or an empty pane, or a new
   pane beside its opener. Failing those, and for other sessions: an empty
   pane, a new pane, or the pane of another session the caller opened, the
-  one that has gone longest without focus.
+  one that has gone longest without focus. With none of those it stays in
+  the rail, started if it was not running, and the answer is still `shown`:
+  the Overview's queue shows it either way.
 - `close` is "Delete session": it stops the session's process and drops its
   row. The conversation stays in the agent's own history. A session in the
   middle of a turn is closed only with `--stop-turn`. A session that is
@@ -317,7 +321,7 @@ A call a rule refuses returns JSON-RPC error `-32004` with the reason under
 | `waiting` | The target is waiting for a person. Only a person answers that; a key from another session would be an answer |
 | `worker_ceiling` | Eight sessions are already running under the session a person opened that the caller belongs to: the caller's own, its opener's, and those its opener's other sessions opened |
 | `opened_session_cannot_open` | The caller was opened by a session that was itself opened by a session, or by a program outside a pane |
-| `no_room` | A pane was required and there is none to give |
+| `no_room` | No longer given. It meant a pane was required and there was none to give; `add --pane` and `show` now leave such a session in the rail |
 | `other_project` | `close`: the target is in another project |
 | `turn_in_flight` | `close`: the target is in the middle of a turn or waiting for a person; pass `--stop-turn` to close it anyway |
 | `unseen_by_person` | No longer returned. `close` used to refuse a session whose answer a person had not read; it closes now. The word stays reserved |
