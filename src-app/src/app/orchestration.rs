@@ -1847,6 +1847,9 @@ impl SplitlaneApp {
             return shown(None);
         };
         if self.agent_surface_in_slot(ws_idx, thread_id, cx) {
+            // A restored session starts when it is first drawn, and nothing
+            // draws a pane any more: one in a pane may not be running yet.
+            terminal.update(cx, |view, cx| view.ensure_backend_started(cx));
             return shown(None);
         }
         let leaves = self
@@ -1904,48 +1907,49 @@ impl SplitlaneApp {
             (Some(pane), _) if can_add => Spot::Beside(pane),
             (_, Some(pane)) => Spot::Empty(pane),
             _ if can_add => Spot::New,
-            // A script outside a pane opened nothing it could give up.
-            _ if !matches!(caller, Caller::Pane(_)) => Spot::Queue,
-            _ => {
-                let opener = match &caller {
-                    Caller::Pane(pane) => pane.thread_id,
-                    Caller::Outside | Caller::Keyholder { .. } => 0,
-                };
-                let facts: Vec<PaneFacts> = leaves
-                    .iter()
-                    .map(|pane| {
-                        let shown_thread = pane
-                            .read(cx)
-                            .surface()
-                            .and_then(|tab| tab.as_terminal().cloned())
-                            .and_then(|view| view.read(cx).agent_thread_id);
-                        let (opened_by, grand_opener) =
-                            shown_thread.map_or((None, None), |id| self.openers_of(id));
-                        PaneFacts {
-                            thread_id: shown_thread,
-                            opened_by,
-                            grand_opener,
-                            focused: self
-                                .pane_focus_order
-                                .get(&pane.entity_id())
-                                .copied()
-                                .unwrap_or(0),
+            _ => match &caller {
+                // A script outside a pane opened nothing it could give up.
+                Caller::Outside | Caller::Keyholder { .. } => Spot::Queue,
+                Caller::Pane(pane) => {
+                    let opener = pane.thread_id;
+                    let facts: Vec<PaneFacts> = leaves
+                        .iter()
+                        .map(|pane| {
+                            let shown_thread = pane
+                                .read(cx)
+                                .surface()
+                                .and_then(|tab| tab.as_terminal().cloned())
+                                .and_then(|view| view.read(cx).agent_thread_id);
+                            let (opened_by, grand_opener) =
+                                shown_thread.map_or((None, None), |id| self.openers_of(id));
+                            PaneFacts {
+                                thread_id: shown_thread,
+                                opened_by,
+                                grand_opener,
+                                focused: self
+                                    .pane_focus_order
+                                    .get(&pane.entity_id())
+                                    .copied()
+                                    .unwrap_or(0),
+                            }
+                        })
+                        .collect();
+                    match pane_to_give_up(&facts, opener, thread_id) {
+                        None => Spot::Queue,
+                        Some(idx) => {
+                            let pane = leaves[idx].clone();
+                            let displaced = pane
+                                .read(cx)
+                                .surface()
+                                .and_then(|tab| {
+                                    tab.as_terminal().map(|view| view.entity_id().as_u64())
+                                })
+                                .unwrap_or(0);
+                            Spot::InPlaceOf(pane, displaced)
                         }
-                    })
-                    .collect();
-                match pane_to_give_up(&facts, opener, thread_id) {
-                    None => Spot::Queue,
-                    Some(idx) => {
-                        let pane = leaves[idx].clone();
-                        let displaced = pane
-                            .read(cx)
-                            .surface()
-                            .and_then(|tab| tab.as_terminal().map(|view| view.entity_id().as_u64()))
-                            .unwrap_or(0);
-                        Spot::InPlaceOf(pane, displaced)
                     }
                 }
-            }
+            },
         };
         let agents_target = crate::project::AgentsTarget::Thread { ws_idx, thread_idx };
         let Some(view) = self.mount_agents_terminal_for_target(agents_target, cx) else {
