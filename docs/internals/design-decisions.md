@@ -1543,11 +1543,12 @@ nothing new.
 **The question is an ordinary wait, on the session that asked.** While it
 stands that session's row says `waiting`, with what it wants as the message,
 so it is in the rail and the Overview like any session
-that needs a person. It is answered where every wait is answered, in the
-waiting session's own pane: a strip between the header and the terminal,
+that needs a person. It is answered where every wait is answered, at the
+waiting session: in its column in the Overview, a strip between the
+column's header and the terminal,
 `Allow` and `Don't allow`, one row for each session asked about and no
 button that answers them all - the point of asking per pair is that nobody
-says yes without looking. It is not in the target's pane, which may not be on
+says yes without looking. It is not in the target's column, which may not be on
 screen and is not the one waiting.
 
 The agent's own state knows nothing of the question; it goes on saying

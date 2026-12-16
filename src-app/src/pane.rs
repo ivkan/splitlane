@@ -144,7 +144,7 @@ pub(crate) fn surface_origin_words(
 }
 
 /// One question a session put to a person: may it send messages to a session
-/// they opened. Answered in the asking session's own pane.
+/// they opened. Answered in the asking session's column in the Overview.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DriveQuestion {
     /// The surface records of the session asking and the session asked for.

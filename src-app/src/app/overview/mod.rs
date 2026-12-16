@@ -7,6 +7,7 @@
 //! session's files inside its column.
 
 pub mod answer;
+pub mod drive;
 pub mod facts;
 pub mod files;
 pub mod model;

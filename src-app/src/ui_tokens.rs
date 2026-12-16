@@ -344,6 +344,10 @@ pub mod overview {
     pub const NEW_SESSION: Pixels = px(340.);
     /// The tallest the card's project list grows before it scrolls.
     pub const NEW_SESSION_LIST_MAX: Pixels = px(220.);
+    /// The tallest a column's strip of questions to a person grows before
+    /// it scrolls: three requests and their heading, leaving the terminal
+    /// most of a short column.
+    pub const DRIVE_QUESTIONS_MAX: Pixels = px(200.);
     /// How much of the waiting colour tints the Needs you block. The light
     /// theme takes more: at the dark theme's share the block's edge all but
     /// disappears on white, and the block is held up by its dots alone.

@@ -83,6 +83,9 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ### Fixed
 
+- **An agent asking to send messages to a session you opened can be
+  answered in the Overview.** `Allow` and `Don't allow` are in a strip under
+  the asking session's column header; they were drawn only in its pane.
 - **Actions that worked on panes now work on the Overview's current
   column.**
   - `⌘D` (`open_diff_view`) and **Review** in the Files tree open the diff of

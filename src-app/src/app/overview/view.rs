@@ -3147,9 +3147,11 @@ impl SplitlaneApp {
         // Drawn last, so they lie over the terminal while a row is dragged.
         let drop_zones = self.overview_drop_zones(key, place, ui, cx);
         let column = column.size_full().relative();
+        let questions = self.render_overview_drive_questions(key, ui, cx);
         Some(
             column
                 .child(header)
+                .children(questions)
                 .child(
                     div()
                         .flex_1()

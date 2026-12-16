@@ -163,7 +163,7 @@ esac
   is still seen. Without `--after`, `wait` waits for the turn in flight, and
   gives an idle surface ten seconds to start one before exiting `1`.
 - Exit `5` is not the end of the turn. The agent asked a question that a
-  person has to answer, in the agent's own pane. A script should stop and say
+  person has to answer, in the agent's own terminal. A script should stop and say
   so; `--through-waiting` keeps waiting for scripts that run with a person
   present.
 - Exit `0` is the end of a turn, not always the end of the work. An agent
@@ -232,11 +232,12 @@ comes from by reading the process table, not by asking the caller. See
 [Coordinating agents from a lead agent](#coordinating-agents-from-a-lead-agent).
 
 Into an agent session **you** opened, an agent does not write until you say
-it may. When it tries, nothing is written and the pane of the agent that
-tried shows a strip under its header - `plan wants to send messages to api`,
-with `Allow` and `Don't allow`. Your answer holds for that pair of sessions
+it may. When it tries, nothing is written, the agent that tried
+waits in the Overview's `Needs you`, and its column shows a strip under its
+header - `plan wants to send messages to api`, with `Allow` and
+`Don't allow`. Your answer holds for that pair of sessions
 until you quit Splitlane. You can also decide without being asked: a
-session's row menu has `Let ‹name› drive` for each session that could ask,
+session's menu has `Let ‹name› drive` for each session that could ask,
 and `Stop ‹name› driving` once one does. A driven session says `by ‹name›`
 in the rail and `driven by ‹name›` in its pane's header.
 
