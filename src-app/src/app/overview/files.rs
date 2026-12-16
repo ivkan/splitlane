@@ -96,6 +96,18 @@ impl SplitlaneApp {
         let Some(owner) = self.overview_files_owner() else {
             return;
         };
+        self.overview_show_file(owner, path, cx);
+    }
+
+    /// Show `path` in `owner`'s column, in the terminal's place. Also where
+    /// a file path `⌘`-clicked in a session's terminal opens: the panes it
+    /// used to open in are not drawn.
+    pub(crate) fn overview_show_file(
+        &mut self,
+        owner: SessionKey,
+        path: PathBuf,
+        cx: &mut Context<Self>,
+    ) {
         let shown = self
             .overview
             .as_ref()

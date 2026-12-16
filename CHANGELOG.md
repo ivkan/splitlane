@@ -89,6 +89,13 @@ Notable changes to Splitlane are recorded here. The format follows
 - **An agent asking to send messages to a session you opened can be
   answered in the Overview.** `Allow` and `Don't allow` are in a strip under
   the asking session's column header; they were drawn only in its pane.
+- **An agent started in a session's shell is seen again.** A session's
+  terminal reported its output to nobody, so nothing looked at what ran in
+  it: `claude` typed into a shell left the session `idle` and out of the
+  Overview's queue, and a dev server started there got no port badge. The
+  scan now covers every session, on screen or not, and the rest of a
+  session terminal's events (the `Copied` toast, `⌘`-click on a path, its
+  exit) are handled as a pane terminal's are.
 - **Actions that worked on panes now work on the Overview's current
   column.**
   - `⌘D` (`open_diff_view`) and **Review** in the Files tree open the diff of
