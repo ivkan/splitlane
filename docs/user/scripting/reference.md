@@ -182,7 +182,7 @@ configuration files:
   `--start-grace` defaults to 10 seconds.
 
   Exit `5` means the agent asked a person a question. It is not an answer to
-  wait for and not the end of the turn: answer it in the agent's own pane.
+  wait for and not the end of the turn: answer it in the agent's own terminal.
   `--through-waiting` keeps waiting instead, for a script that runs with a
   person at the keyboard.
 
@@ -330,8 +330,8 @@ A call a rule refuses returns JSON-RPC error `-32004` with the reason under
 
 A write into an agent session a person opened, before they have answered,
 is not a refusal: it returns `-32005` with reason `asked_person` and exit
-`9`. The person is asked in the calling session's own pane, once for the
-pair; repeating the call while the question stands asks nothing new.
+`9`. The person is asked in the calling session's column in the Overview, once
+for the pair; repeating the call while the question stands asks nothing new.
 
 ### Related settings
 
