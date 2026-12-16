@@ -63,12 +63,14 @@
   <content_rating type="oars-1.1" />
 
   <releases>
-    <release version="0.6.0" date="2026-12-14">
+    <release version="0.6.0" date="2026-12-16">
       <description>
-        <p>The Overview now shows shells at work and the sessions a
-        coordinator opened, and hovering a row shows its last lines. New
-        sessions can be started from the Overview, and General holds the
-        sessions that belong to no project.</p>
+        <p>The Overview is now the only mode: Splitlane opens on it, and a
+        project picked in the rail shows its sessions in the queue. Two
+        sessions can sit side by side, each column with its own files, diff
+        and session menu. Sessions and terminals start from the Overview,
+        shells at work show in it, and General holds the sessions that belong
+        to no project.</p>
       </description>
     </release>
     <release version="0.5.0" date="2026-12-13">
