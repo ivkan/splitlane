@@ -570,67 +570,73 @@ impl SplitlaneApp {
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 this.start_overview_new_session(window, cx);
             }));
+        // Deferred like the project filter's menu: the card hangs over the
+        // queue, and the queue is laid out after the header that holds it,
+        // so painted in order its rows would show through the card.
         Some(
-            div()
-                .id("overview-new-session-card")
-                .absolute()
-                .top(tok::row::SEARCH + tok::space::XS)
-                .right_0()
-                .w(tok::overview::NEW_SESSION)
-                .flex()
-                .flex_col()
-                .p(tok::space::SM)
-                .rounded(tok::radius::MENU)
-                .bg(ui.overlay)
-                .border_1()
-                .border_color(ui.border_dialog)
-                .shadow(crate::ui_primitives::menu_shadow(ui))
-                .occlude()
-                .on_mouse_down_out(cx.listener(|this, _, window, cx| {
-                    this.close_overview_new_session(window, cx);
-                }))
-                .child(eyebrow("PROJECT"))
-                .child(projects)
-                .child(eyebrow("AGENT"))
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap(tok::space::SM)
-                        .px(tok::space::MD)
-                        .children(choices),
-                )
-                .child(eyebrow(run_label))
-                .child(
-                    div()
-                        .mx(tok::space::MD)
-                        .border_1()
-                        .border_color(ui.border)
-                        .rounded(tok::radius::CONTROL)
-                        .px(tok::space::LG)
-                        .py(tok::space::MD)
-                        .text_size(tok::text::ROW)
-                        .child(card.task.clone()),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_end()
-                        .gap(tok::space::LG)
-                        .px(tok::space::MD)
-                        .pt(tok::space::LG)
-                        .pb(tok::space::SM)
-                        .child(
-                            div()
-                                .flex_1()
-                                .text_size(tok::text::CAPTION)
-                                .text_color(ui.muted)
-                                .child("\u{2191}\u{2193} project \u{b7} tab agent"),
-                        )
-                        .child(start),
-                )
-                .into_any_element(),
+            gpui::deferred(
+                div()
+                    .id("overview-new-session-card")
+                    .absolute()
+                    .top(tok::row::SEARCH + tok::space::XS)
+                    .right_0()
+                    .w(tok::overview::NEW_SESSION)
+                    .flex()
+                    .flex_col()
+                    .p(tok::space::SM)
+                    .rounded(tok::radius::MENU)
+                    .bg(ui.overlay)
+                    .border_1()
+                    .border_color(ui.border_dialog)
+                    .shadow(crate::ui_primitives::menu_shadow(ui))
+                    .occlude()
+                    .on_mouse_down_out(cx.listener(|this, _, window, cx| {
+                        this.close_overview_new_session(window, cx);
+                    }))
+                    .child(eyebrow("PROJECT"))
+                    .child(projects)
+                    .child(eyebrow("AGENT"))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap(tok::space::SM)
+                            .px(tok::space::MD)
+                            .children(choices),
+                    )
+                    .child(eyebrow(run_label))
+                    .child(
+                        div()
+                            .mx(tok::space::MD)
+                            .border_1()
+                            .border_color(ui.border)
+                            .rounded(tok::radius::CONTROL)
+                            .px(tok::space::LG)
+                            .py(tok::space::MD)
+                            .text_size(tok::text::ROW)
+                            .child(card.task.clone()),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_end()
+                            .gap(tok::space::LG)
+                            .px(tok::space::MD)
+                            .pt(tok::space::LG)
+                            .pb(tok::space::SM)
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .text_size(tok::text::CAPTION)
+                                    .text_color(ui.muted)
+                                    .child("\u{2191}\u{2193} project \u{b7} tab agent"),
+                            )
+                            .child(start),
+                    ),
+            )
+            .with_priority(1)
+            .into_any_element(),
         )
     }
 }
