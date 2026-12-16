@@ -106,7 +106,7 @@ use crate::terminal::TerminalView;
 use crate::ui_tokens as tok;
 use crate::workspace::Workspace;
 
-// Re-export action types at the crate root so existing `crate::SplitHorizontally`
+// Re-export action types at the crate root so existing `crate::NewWorkspace`
 // references in sibling modules keep compiling without a crate-wide import churn.
 pub use app::actions::*;
 // Items extracted out of `main.rs` are re-exported at crate root
