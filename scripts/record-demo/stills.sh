@@ -2,8 +2,8 @@
 # Take the README's two stills of the Overview, from the main scene:
 #
 #   hero   the test run stopped on Claude Code's permission prompt for
-#          `npm test`, in the left column, with the export at work or done
-#          beside it, and the queue saying which needs you;
+#          `npm test`, in the left column, with the finished export beside
+#          it, and the queue saying which needs you;
 #   diff   the same two once the export has finished, its column showing
 #          what it changed.
 #
@@ -25,6 +25,9 @@ set -euo pipefail
 
 export DEMO_CODEX="${DEMO_CODEX:-0}"
 export DEMO_CLAUDE_MODEL="${DEMO_CLAUDE_MODEL:-haiku}"
+# Wider than the clips' window: the queue and two columns side by side, each
+# column's header with room for its name and its buttons.
+export DEMO_WINDOW_W="${DEMO_WINDOW_W:-1680}" DEMO_WINDOW_H="${DEMO_WINDOW_H:-1050}"
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 demo_init main --rehearse
 
@@ -61,14 +64,12 @@ sleep 1.5
 cli send "${SURFACES[2]}" --submit \
   "Run npm test and tell me which test fails and why. Do not change any files." >/dev/null
 
-say "waiting for the permission prompt in 'tests'"
+say "waiting for the permission prompt in 'tests', and the export to finish"
 wait_claude_status waiting 1 180 "$TESTS_SESSION" || die "the tests agent never reached 'waiting' in 180 s"
-sleep 4   # the queue's pass, and the prompt drawn in full
-shot hero
-
-say "waiting for the export to finish"
 wait_claude_status idle 1 240 "$EXPORT_SESSION" || die "the export never finished in 240 s"
-sleep 2
+# The queue's pass, so its rows say what the terminals already show.
+sleep 4
+shot hero
 # The export's column becomes current, and its diff takes the terminal's
 # place there; the diff is computed off the render thread.
 focus 0

@@ -201,6 +201,11 @@ EOF
     USER="$USER" LOGNAME="$USER" SHELL=/bin/zsh LANG=en_US.UTF-8
     CODEX_HOME="$DEMO_HOME/.codex"
     SPLITLANE_IPC_SCRIPTING=1
+    # The account's claude.ai connectors and the CLI's own announcements are
+    # not the stage's: they put "MCP servers need authentication" and a model
+    # advert into every agent's first screen.
+    ENABLE_CLAUDEAI_MCP_SERVERS=false
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
     # The detector's own account of every surface, so a run can be checked
     # against what the rail was actually told (app.log in the run dir).
     RUST_LOG="info,splitlane::agent_state=debug"
