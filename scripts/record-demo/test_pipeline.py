@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-SCRIPTS = ["lib.sh", "scene.sh", "record.sh", "record-fleet.sh", "record-host.sh", "process.sh"]
+SCRIPTS = ["lib.sh", "scene.sh", "record.sh", "record-fleet.sh", "record-host.sh", "stills.sh", "process.sh"]
 
 # The synthetic screen: 320x200 points at 2 px per point, the window a
 # 144x100-point rectangle at (40, 20) - the main window's 1.44:1.
