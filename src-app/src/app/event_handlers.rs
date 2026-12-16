@@ -1004,6 +1004,11 @@ impl SplitlaneApp {
         path: std::path::PathBuf,
         cx: &mut Context<Self>,
     ) {
+        if self.overview.is_some() {
+            let key = self.overview_key_of_terminal(source_terminal.entity_id().as_u64(), cx);
+            self.overview_show_file(key, path, cx);
+            return;
+        }
         // Same dead end as the Files sidebar, reached from a `.md` hyperlink:
         // an Agents thread is a terminal too, so this fires there - and its
         // workspace lookup would just return `None`, silently.
