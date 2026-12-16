@@ -121,8 +121,8 @@ or to `"none"` to remove a default binding:
 ```json
 {
   "shortcuts": {
-    "alt-g": "layout_grid",
-    "secondary-shift-w": "none"
+    "alt-g": "open_running",
+    "secondary-shift-l": "none"
   }
 }
 ```

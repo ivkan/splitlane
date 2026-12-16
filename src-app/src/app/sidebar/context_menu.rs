@@ -1281,18 +1281,14 @@ impl SplitlaneApp {
             "Close pane",
             None,
             ui,
-            // The same close as the header's `\u{d7}`, undo record and all.
-            // It used to go through `close_tab_at`, which drops the pane by a
-            // different route - one that records no undo - so the two doors to
-            // one action disagreed about whether it could be taken back.
+            // The same close as the header's `\u{d7}`.
             cx.listener(move |this, _: &ClickEvent, _window, cx| {
                 this.tab_menu_open = None;
-                if let Some(ws_idx) = this
+                if this
                     .workspaces
                     .iter()
-                    .position(|ws| ws.contains_pane(&source_for_close))
+                    .any(|ws| ws.contains_pane(&source_for_close))
                 {
-                    this.record_closed_pane(&source_for_close, ws_idx, cx);
                     this.drop_pane_from_layout(&source_for_close, cx);
                 }
                 this.save_session(cx);

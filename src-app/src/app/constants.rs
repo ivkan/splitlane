@@ -340,12 +340,6 @@ pub(crate) const TOAST_ENTER_MS: u64 = 180;
 pub(crate) const TOAST_HOLD_MS: u64 = 1440;
 pub(crate) const TOAST_EXIT_MS: u64 = 180;
 
-/// Maximum number of closed-pane records kept for undo-close-pane.
-pub(crate) const MAX_CLOSED_PANES: usize = 5;
-
-/// Cumulative text budget for undo-close captured scrollback.
-pub(crate) const MAX_CLOSED_PANE_SCROLLBACK_BYTES: usize = 2 * 1024 * 1024;
-
 /// Width of the invisible border zone used for CSD edge/corner resize handles.
 pub(crate) const RESIZE_BORDER: Pixels = px(10.0);
 /// Radius of the visible application shell inside the transparent CSD shadow.

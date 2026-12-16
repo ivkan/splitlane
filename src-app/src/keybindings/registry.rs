@@ -7,28 +7,17 @@
 use gpui::Action;
 
 use crate::{
-    ClearScrollHistory, ClosePane, CloseTab, CloseWindow, CloseWorkspace, CopyWorkspacePath,
-    DiffFullWindow, DismissSearch, FocusDown, FocusLeft, FocusRight, FocusUp, JumpNextPrompt,
-    JumpNextWaiting, JumpPrevPrompt, LayoutEvenHorizontal, LayoutEvenVertical, LayoutGrid,
-    MarkdownCopy, MarkdownFindDismiss, MarkdownFindNext, MarkdownFindOpen, MarkdownFindPrev,
-    MarkdownScrollPageDown, MarkdownScrollPageUp, NewTab, NewWorkspace, NextWorkspace,
-    OpenFileInEditor, OpenWorkspaceInCursor, OpenWorkspaceInVsCode, OpenWorkspaceInWindsurf,
-    OpenWorkspaceInZed, Quit, QuitAndStop, ResetTerminal, RevealWorkspaceInFileManager,
-    ScrollPageDown, ScrollPageUp, SearchNext, SearchPrev, SelectWorkspace1, SelectWorkspace2,
-    SelectWorkspace3, SelectWorkspace4, SelectWorkspace5, SelectWorkspace6, SelectWorkspace7,
-    SelectWorkspace8, SelectWorkspace9, SplitEqualize, SplitHorizontally, SplitVertically,
-    SwapPane, TerminalCopy, TerminalPaste, ToggleCopyMode, ToggleSearch, ToggleSearchCase,
-    ToggleSearchRegex, ToggleZoom, UndoClosePane,
+    ClearScrollHistory, CloseWindow, CloseWorkspace, CopyWorkspacePath, DiffFullWindow,
+    DismissSearch, JumpNextPrompt, JumpNextWaiting, JumpPrevPrompt, MarkdownCopy,
+    MarkdownFindDismiss, MarkdownFindNext, MarkdownFindOpen, MarkdownFindPrev,
+    MarkdownScrollPageDown, MarkdownScrollPageUp, NewWorkspace, NextWorkspace, OpenFileInEditor,
+    OpenWorkspaceInCursor, OpenWorkspaceInVsCode, OpenWorkspaceInWindsurf, OpenWorkspaceInZed,
+    Quit, QuitAndStop, ResetTerminal, RevealWorkspaceInFileManager, ScrollPageDown, ScrollPageUp,
+    SearchNext, SearchPrev, SelectWorkspace1, SelectWorkspace2, SelectWorkspace3, SelectWorkspace4,
+    SelectWorkspace5, SelectWorkspace6, SelectWorkspace7, SelectWorkspace8, SelectWorkspace9,
+    TerminalCopy, TerminalPaste, ToggleCopyMode, ToggleSearch, ToggleSearchCase, ToggleSearchRegex,
 };
 use crate::{FontSizeDecrease, FontSizeIncrease, FontSizeReset, ToggleFleetSearch};
-
-/// Anywhere in the window except where typing goes: a terminal (and its find
-/// bar, which lives inside it) or a text field. `SplitlaneWindow` is the
-/// window's root context, so the predicate has something to match when
-/// nothing deeper holds the keyboard; the negations look at the whole focus
-/// path, so a terminal anywhere under focus rules it out.
-pub(crate) const OUTSIDE_TEXT_ENTRY: &str =
-    "SplitlaneWindow && !Terminal && !TextInput && !SplitlaneTextArea";
 
 /// Metadata for a single dispatchable action.
 ///
@@ -48,24 +37,6 @@ pub(super) struct ActionMeta {
 /// terminal, layouts, search, scroll-backward) so the settings page preserves
 /// its visual grouping when iterating.
 pub(super) const ACTIONS: &[ActionMeta] = &[
-    ActionMeta {
-        name: "split_horizontally",
-        factory: || Box::new(SplitHorizontally),
-        context: "",
-        description: "Split horizontal",
-    },
-    ActionMeta {
-        name: "split_vertically",
-        factory: || Box::new(SplitVertically),
-        context: "",
-        description: "Split vertical",
-    },
-    ActionMeta {
-        name: "close_pane",
-        factory: || Box::new(ClosePane),
-        context: "",
-        description: "Close pane",
-    },
     ActionMeta {
         name: "new_workspace",
         factory: || Box::new(NewWorkspace),
@@ -119,30 +90,6 @@ pub(super) const ACTIONS: &[ActionMeta] = &[
         factory: || Box::new(NextWorkspace),
         context: "",
         description: "Next project",
-    },
-    ActionMeta {
-        name: "focus_left",
-        factory: || Box::new(FocusLeft),
-        context: "",
-        description: "Focus left",
-    },
-    ActionMeta {
-        name: "focus_right",
-        factory: || Box::new(FocusRight),
-        context: "",
-        description: "Focus right",
-    },
-    ActionMeta {
-        name: "focus_up",
-        factory: || Box::new(FocusUp),
-        context: "",
-        description: "Focus up",
-    },
-    ActionMeta {
-        name: "focus_down",
-        factory: || Box::new(FocusDown),
-        context: "",
-        description: "Focus down",
     },
     ActionMeta {
         name: "jump_next_waiting",
@@ -205,18 +152,6 @@ pub(super) const ACTIONS: &[ActionMeta] = &[
         description: "Select workspace 9",
     },
     ActionMeta {
-        name: "new_tab",
-        factory: || Box::new(NewTab),
-        context: "",
-        description: "New tab",
-    },
-    ActionMeta {
-        name: "close_tab",
-        factory: || Box::new(CloseTab),
-        context: "",
-        description: "Close tab",
-    },
-    ActionMeta {
         name: "terminal_copy",
         factory: || Box::new(TerminalCopy),
         context: "Terminal",
@@ -258,34 +193,6 @@ pub(super) const ACTIONS: &[ActionMeta] = &[
         context: "",
         description: "Close window",
     },
-    ActionMeta {
-        name: "toggle_zoom",
-        factory: || Box::new(ToggleZoom),
-        context: "",
-        description: "Toggle zoom",
-    },
-    ActionMeta {
-        name: "layout_even_horizontal",
-        factory: || Box::new(LayoutEvenHorizontal),
-        context: "",
-        description: "Layout even horizontal",
-    },
-    ActionMeta {
-        name: "layout_even_vertical",
-        factory: || Box::new(LayoutEvenVertical),
-        context: "",
-        description: "Layout even vertical",
-    },
-    // The grid, the third layout form. No default chord: the design gives the
-    // segment and no keystroke, and every unclaimed letter left in a
-    // terminal-facing context is one a shell would rather have. Reachable from Settings ->
-    // Shortcuts like the other fifteen unassigned actions.
-    ActionMeta {
-        name: "layout_grid",
-        factory: || Box::new(LayoutGrid),
-        context: "",
-        description: "Layout grid",
-    },
     // The hand-off from the file surface to the editor. The context excludes the find
     // bar explicitly: both layer onto the same node, and `enter` there belongs
     // to `markdown_find_next`. A predicate rather than a third context word,
@@ -296,24 +203,6 @@ pub(super) const ACTIONS: &[ActionMeta] = &[
         factory: || Box::new(OpenFileInEditor),
         context: "Markdown && !MarkdownSearch",
         description: "Open in editor",
-    },
-    ActionMeta {
-        name: "split_equalize",
-        factory: || Box::new(SplitEqualize),
-        context: "",
-        description: "Equalize panes",
-    },
-    ActionMeta {
-        name: "swap_pane",
-        factory: || Box::new(SwapPane),
-        context: "",
-        description: "Swap pane",
-    },
-    ActionMeta {
-        name: "undo_close_pane",
-        factory: || Box::new(UndoClosePane),
-        context: "",
-        description: "Undo close pane",
     },
     ActionMeta {
         name: "toggle_copy_mode",
@@ -521,38 +410,12 @@ pub(super) const ACTIONS: &[ActionMeta] = &[
         context: "DiffView && !Terminal && !TextInput && !SplitlaneTextArea",
         description: "Diff: close popover / refocus body",
     },
-    // Pane steering. Scoped to `Terminal`: each of
-    // these acts on a pane, so the context is the gate.
-    ActionMeta {
-        name: "open_composer",
-        factory: || Box::new(crate::OpenComposer),
-        context: "Terminal",
-        description: "Send to agent",
-    },
-    ActionMeta {
-        name: "toggle_broadcast_member",
-        factory: || Box::new(crate::ToggleBroadcastMember),
-        context: "Terminal",
-        description: "Toggle pane in broadcast group",
-    },
-    ActionMeta {
-        name: "open_broadcast_groups",
-        factory: || Box::new(crate::OpenBroadcastGroups),
-        context: "Terminal",
-        description: "Broadcast groups",
-    },
     // Triage & launch.
     ActionMeta {
         name: "open_attention_queue",
         factory: || Box::new(crate::OpenAttentionQueue),
         context: "",
         description: "Overview",
-    },
-    ActionMeta {
-        name: "toggle_active_only",
-        factory: || Box::new(crate::ToggleActiveOnly),
-        context: OUTSIDE_TEXT_ENTRY,
-        description: "Show active sessions only",
     },
     ActionMeta {
         name: "open_running",
@@ -636,12 +499,6 @@ pub(super) const ACTIONS: &[ActionMeta] = &[
         description: "Open help",
     },
     ActionMeta {
-        name: "open_multi_diff",
-        factory: || Box::new(crate::OpenMultiDiff),
-        context: "",
-        description: "Open multi-worktree diff",
-    },
-    ActionMeta {
         name: "new_home_agent",
         factory: || Box::new(crate::NewHomeAgent),
         context: "",
@@ -691,44 +548,11 @@ pub(super) const ACTIONS: &[ActionMeta] = &[
         context: "",
         description: "Command palette",
     },
-    // The three entries the design's keyboard table named and
-    // this build had no action for.
-    ActionMeta {
-        name: "focus_previous_pane",
-        factory: || Box::new(crate::FocusPreviousPane),
-        context: "",
-        description: "Previous pane",
-    },
-    ActionMeta {
-        name: "add_pane",
-        factory: || Box::new(crate::AddPane),
-        context: "",
-        description: "Add pane",
-    },
     ActionMeta {
         name: "new_shell",
         factory: || Box::new(crate::NewShell),
         context: "",
         description: "New shell in the active container",
-    },
-    // A project group's label, while it holds focus.
-    ActionMeta {
-        name: "collapse_rail_group",
-        factory: || Box::new(crate::CollapseRailGroup),
-        context: "RailGroup",
-        description: "Fold group",
-    },
-    ActionMeta {
-        name: "expand_rail_group",
-        factory: || Box::new(crate::ExpandRailGroup),
-        context: "RailGroup",
-        description: "Open group",
-    },
-    ActionMeta {
-        name: "rename_rail_group",
-        factory: || Box::new(crate::RenameRailGroup),
-        context: "RailGroup",
-        description: "Rename group",
     },
 ];
 
@@ -744,10 +568,11 @@ pub(super) const ACTIONS: &[ActionMeta] = &[
 /// Old name first, current name second. Nothing here is documented anywhere
 /// else; a key in this table is dead weight the moment nobody's config has it,
 /// and removing one is a decision about how old a config we still open.
-const RENAMED: &[(&str, &str)] = &[
-    // `Split` became `Add pane` and stopped toggling.
-    ("toggle_split", "add_pane"),
-];
+///
+/// Empty today: `toggle_split` -> `add_pane` was the one entry, and `add_pane`
+/// itself was removed with the other pane actions when the Overview became the
+/// only mode.
+const RENAMED: &[(&str, &str)] = &[];
 
 /// The name `name` means today.
 ///
@@ -797,12 +622,12 @@ mod tests {
 
     #[test]
     fn action_from_name_known_actions() {
-        assert!(action_from_name("split_horizontally").is_some());
-        assert!(action_from_name("close_pane").is_some());
-        assert!(action_from_name("toggle_zoom").is_some());
-        assert!(action_from_name("undo_close_pane").is_some());
-        assert!(action_from_name("swap_pane").is_some());
-        assert!(action_from_name("split_equalize").is_some());
+        assert!(action_from_name("new_workspace").is_some());
+        assert!(action_from_name("close_workspace").is_some());
+        assert!(action_from_name("toggle_search").is_some());
+        assert!(action_from_name("font_size_increase").is_some());
+        assert!(action_from_name("jump_next_waiting").is_some());
+        assert!(action_from_name("open_attention_queue").is_some());
         assert!(action_from_name("toggle_copy_mode").is_some());
         assert!(action_from_name("toggle_files_sidebar").is_some());
     }
@@ -817,8 +642,12 @@ mod tests {
         }
         // The shortcuts screen and the palette show the current name only: an
         // alias is a door, not a second entry.
-        assert!(!ACTIONS.iter().any(|a| a.name == "toggle_split"));
-        assert!(ACTIONS.iter().any(|a| a.name == "add_pane"));
+        for (was, _) in RENAMED {
+            assert!(
+                !ACTIONS.iter().any(|a| a.name == *was),
+                "{was} is both an alias and a listed action"
+            );
+        }
     }
 
     #[test]
@@ -832,7 +661,7 @@ mod tests {
         assert_eq!(context_for_action("terminal_copy"), Some("Terminal"));
         assert_eq!(context_for_action("toggle_copy_mode"), Some("Terminal"));
         assert_eq!(context_for_action("toggle_search"), Some("Terminal"));
-        assert_eq!(context_for_action("split_horizontally"), None);
+        assert_eq!(context_for_action("new_workspace"), None);
         assert_eq!(context_for_action("toggle_files_sidebar"), None);
     }
 

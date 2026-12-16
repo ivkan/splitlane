@@ -112,9 +112,7 @@ pub use app::actions::*;
 // Items extracted out of `main.rs` are re-exported at crate root
 // so callers like `crate::TOAST_HOLD_MS` keep resolving without an
 // import-rewrite churn across the workspace.
-pub(crate) use app::constants::{
-    MAX_CLOSED_PANE_SCROLLBACK_BYTES, MAX_CLOSED_PANES, RESIZE_BORDER, TOAST_HOLD_MS,
-};
+pub(crate) use app::constants::{RESIZE_BORDER, TOAST_HOLD_MS};
 // `TOAST_ENTER_MS` and `TOAST_EXIT_MS` are used only by the toast
 // renderer inside `app::notifications`; not re-exported at crate root.
 pub(crate) use app::drag::{WorkspaceDrag, WorkspaceDragPreview};
@@ -301,25 +299,6 @@ pub(crate) struct FilesContextMenu {
     /// gesture is the cost the surface's own menu pays, and this is that.
     pub(crate) opens_in_editor: bool,
     pub(crate) position: Point<Pixels>,
-}
-
-/// Captured state of a closed pane for undo-close-pane.
-pub(crate) enum ClosedTabRecord {
-    Terminal {
-        cwd: Option<std::path::PathBuf>,
-        scrollback: Option<String>,
-        custom_name: Option<String>,
-        font_size: Option<f32>,
-    },
-    Markdown {
-        path: std::path::PathBuf,
-    },
-}
-
-pub(crate) struct ClosedPaneRecord {
-    pub(crate) tabs: Vec<ClosedTabRecord>,
-    pub(crate) selected_idx: usize,
-    pub(crate) workspace_idx: usize,
 }
 
 /// In-app self-update flow state, extracted from the `SplitlaneApp`
@@ -1358,10 +1337,6 @@ struct SplitlaneApp {
     /// mounting its PTY and moving focus needs. Consumed in `render`, like
     /// `pending_pane_focus`: a drop handler has no window.
     pending_rail_surface_drop: Option<(usize, usize, Entity<crate::pane::Pane>)>,
-    /// Source pane for swap mode, or `None` if not in swap mode.
-    swap_source: Option<Entity<crate::pane::Pane>>,
-    /// LIFO stack of recently closed panes for undo-close.
-    closed_panes: Vec<ClosedPaneRecord>,
     /// Whether the "About Splitlane" dialog is visible.
     show_about_dialog: bool,
     /// Whether the command-palette-style theme picker is visible.
@@ -1610,19 +1585,6 @@ struct SplitlaneApp {
     /// Bumped once per edge, and the reason a pulse is bound to a transition
     /// rather than to an element appearing: it keys the animation's id.
     announce_generation: u64,
-    /// The "Send to agent" overlay's draft, kept across a close - **and the
-    /// pane it was written to**.
-    ///
-    /// Esc closes it and keeps the text, and so does a click
-    /// outside - a draft that survived one exit and not the other would be
-    /// worse than one that never survived. Cleared once the message is sent.
-    ///
-    /// Keyed by pane, because this is the one place in the app where the user
-    /// writes to a session without looking at it: an unkeyed draft would
-    /// pre-fill a message written for one agent into an overlay addressed at
-    /// another, and the only thing standing between that and a send is one
-    /// Enter. Found by a cross-vendor review.
-    composer_draft: Option<(gpui::EntityId, String)>,
     command_palette: Option<app::command_palette::CommandPaletteState>,
     /// The launcher's third part - this container's sessions on disk - read
     /// off the render thread while a launcher is on screen and dropped when
@@ -1695,11 +1657,6 @@ struct SplitlaneApp {
     /// The group whose label tracks [`Self::rail_group_focus`].
     pub(crate) focused_rail_group: Option<u64>,
 }
-
-/// Global flag for swap mode, checked by TerminalView to intercept Escape.
-/// A process-global `AtomicBool` (rather than threading state through every
-/// `TerminalView`) because the check sits on the keystroke hot path.
-pub static SWAP_MODE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 impl SplitlaneApp {
     fn primary_sidebar_expanded_width(&self) -> f32 {
@@ -2544,7 +2501,8 @@ impl Render for SplitlaneApp {
         // terminal output is unaffected.
         let mut app_content = div()
             // The root of every focus path, so a binding can be scoped to
-            // "anywhere but a terminal" (`keybindings::registry::OUTSIDE_TEXT_ENTRY`).
+            // "anywhere but a terminal" with
+            // `SplitlaneWindow && !Terminal && !TextInput && !SplitlaneTextArea`.
             .key_context("SplitlaneWindow")
             .font_family(crate::ui_tokens::font::UI)
             .relative()
@@ -2552,16 +2510,6 @@ impl Render for SplitlaneApp {
             .flex_col()
             .size_full()
             .cursor(CursorStyle::Arrow)
-            .on_action(cx.listener(Self::handle_split_h))
-            .on_action(cx.listener(Self::handle_split_v))
-            .on_action(cx.listener(Self::handle_close_pane))
-            .on_action(cx.listener(Self::handle_new_tab))
-            .on_action(cx.listener(Self::handle_close_tab))
-            .on_action(cx.listener(Self::handle_focus_left))
-            .on_action(cx.listener(Self::handle_focus_right))
-            .on_action(cx.listener(Self::handle_focus_up))
-            .on_action(cx.listener(Self::handle_focus_down))
-            .on_action(cx.listener(Self::handle_focus_previous_pane))
             .on_action(cx.listener(Self::handle_jump_next_waiting))
             .on_action(cx.listener(Self::handle_new_workspace))
             .on_action(cx.listener(Self::handle_close_workspace))
@@ -2572,16 +2520,7 @@ impl Render for SplitlaneApp {
             .on_action(cx.listener(Self::handle_open_workspace_in_vscode))
             .on_action(cx.listener(Self::handle_open_workspace_in_windsurf))
             .on_action(cx.listener(Self::handle_next_workspace))
-            .on_action(cx.listener(Self::handle_toggle_zoom))
-            .on_action(cx.listener(Self::handle_layout_even_h))
-            .on_action(cx.listener(Self::handle_layout_even_v))
-            .on_action(cx.listener(Self::handle_layout_grid))
             .on_action(cx.listener(Self::handle_open_file_in_editor))
-            .on_action(cx.listener(Self::handle_add_pane))
-            .on_action(cx.listener(Self::handle_split_equalize))
-            .on_action(cx.listener(Self::handle_swap_pane))
-            .on_action(cx.listener(Self::handle_undo_close_pane))
-            .on_action(cx.listener(Self::handle_open_multi_diff))
             .on_action(cx.listener(Self::handle_open_diff_view))
             .on_action(cx.listener(Self::handle_diff_full_window))
             .on_action(cx.listener(Self::handle_ws1))
@@ -2644,14 +2583,9 @@ impl Render for SplitlaneApp {
             .on_action(cx.listener(Self::handle_new_home_agent))
             .on_action(cx.listener(Self::handle_new_agent))
             .on_action(cx.listener(Self::handle_new_shell))
-            // Composer + broadcast groups.
-            .on_action(cx.listener(Self::handle_open_composer))
-            .on_action(cx.listener(Self::handle_toggle_broadcast_member))
-            .on_action(cx.listener(Self::handle_open_broadcast_groups))
             // Attention Queue + Launch Pad.
             .on_action(cx.listener(Self::handle_open_attention_queue))
             .on_action(cx.listener(Self::handle_open_launch_pad))
-            .on_action(cx.listener(Self::handle_toggle_active_only))
             .on_action(cx.listener(Self::handle_open_running_sheet))
             .on_action(cx.listener(Self::handle_open_branches))
             .on_action(cx.listener(Self::handle_open_phone_settings))

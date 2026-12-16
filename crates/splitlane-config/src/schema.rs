@@ -42,7 +42,7 @@ pub fn normalize_hex_color(raw: &str) -> Option<String> {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SplitlaneConfig {
-    /// Key-action shortcut mappings (e.g. "ctrl+t" -> "new_tab").
+    /// Key-action shortcut mappings (e.g. "ctrl+t" -> "new_shell").
     pub shortcuts: HashMap<String, String>,
     /// Default shell binary path. `None` uses the system default.
     pub default_shell: Option<String>,

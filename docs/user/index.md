@@ -18,13 +18,13 @@ Macs are built from source, as described in [Installation](installation.md).
   your projects; each one expands to the sessions running in it. Add one with
   `⌘⇧O` (`Ctrl+Shift+O` on Linux and Windows), switch with `⌘1`-`⌘9`
   (`Ctrl+1`-`Ctrl+9`).
-- **Panes.** The active project's content area holds up to four panes, arranged
-  as a row, a column or a 2x2 grid. See [Layouts](layouts.md).
-- **Surfaces.** A pane shows one thing at a time: an agent session, a shell,
-  the project's diff, or a file.
-- **The launcher.** A pane that holds nothing shows a filtered list: agents
-  found on your `PATH`, this project's sessions that are not in a pane, and its
-  past sessions on disk. You choose what goes into the pane from inside it.
+- **The Overview.** Every session in every project is a row in one list,
+  sorted by what it needs from you. Select a row and its session opens in a
+  column beside the list; two can show side by side. See
+  [Layouts](layouts.md).
+- **A column** shows the session's terminal, or in its place the session's
+  diff or a file; the Files tree opens beside it.
+- **New sessions** start from the `+` beside the list's search field.
 
 ### Project groups
 
@@ -408,7 +408,7 @@ in CI but have had less hands-on use.
 ## More
 
 - [Installation](installation.md) - building from source on each platform
-- [Layouts](layouts.md) - projects, panes, the three forms, the launcher
+- [Layouts](layouts.md) - the Overview's columns, layout files, restore
 - [Keybindings](keybindings.md) - every default shortcut and how to change it
 - [Review](review.md) - the diff surface
 - [Settings](settings.md) and [Themes](themes.md)

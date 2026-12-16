@@ -10,8 +10,8 @@ repository, so you edit a page by editing its file here.
   projects, panes and the surfaces a pane can hold.
 - [Installation](installation.md): building from source, prerequisites for each
   platform, a macOS app bundle, and where settings are stored.
-- [Layouts](layouts.md): projects and panes, the row, column and grid forms,
-  and the launcher in an empty pane.
+- [Layouts](layouts.md): the Overview's columns, layout files and presets,
+  and what is restored on launch.
 - [Keybindings](keybindings.md): the default shortcuts and how to override them.
 - [Review](review.md): the diff surface, for reading a project's changes.
 - [Settings](settings.md): a tour of the Settings screen, section by section.

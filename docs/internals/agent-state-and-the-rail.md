@@ -2042,7 +2042,9 @@ a short rail from reading as a broken one.** It counts hidden session rows and
 the projects something was hidden from, and is not drawn when nothing is
 hidden. The filter is a preference of the window, not a setting, so it is kept
 in the session file (`rail_active_only`) beside the rail's width rather than in
-`splitlane.json`. Its chord is `⌥A` on every platform, and it is
+`splitlane.json`. *Removed:* the `toggle_active_only` action and its chord
+went with the pane actions when the Overview became the only mode; what
+follows is why the chord was scoped the way it was. Its chord was `⌥A` on every platform, and it was
 **not** global: Option+A types `å` on a Mac layout and is Meta-A to anyone
 using Option as Meta, so a global binding would take a key the terminal needs.
 It fires only while neither a terminal nor a text field is on the focus path

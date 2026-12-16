@@ -2134,8 +2134,6 @@ pub enum TerminalEvent {
     /// A server/service was detected in PTY output (e.g. "Listening on :3000").
     /// Enriches the bare port from the OS port scan with label and URL.
     ServiceDetected(ServiceInfo),
-    /// Escape pressed while swap mode is active - requests cancellation.
-    CancelSwapMode,
     /// The surface's terminal now runs in a session of the session host, or
     /// in another one than before. The saved layout records which, and is
     /// what the next window finds the session by, so it is written now and
