@@ -503,7 +503,7 @@ impl SplitlaneApp {
 
     /// Make a column current, as a click inside it does: the queue selects
     /// its session, so the next row clicked replaces this one.
-    fn overview_focus_pane(&mut self, at: usize, cx: &mut Context<Self>) {
+    pub(crate) fn overview_focus_pane(&mut self, at: usize, cx: &mut Context<Self>) {
         let Some(key) = self.overview.as_mut().and_then(|state| {
             state.panes.focus(at);
             state.panes.current()
@@ -958,7 +958,7 @@ impl SplitlaneApp {
     }
 
     /// The terminal a session runs in, on screen or not.
-    fn overview_terminal(
+    pub(crate) fn overview_terminal(
         &self,
         key: SessionKey,
         cx: &gpui::App,
@@ -2322,6 +2322,7 @@ impl SplitlaneApp {
                 style.bg(lerp_color(ui.subtle.opacity(0.0), ui.subtle, delta));
             })
             .on_drag(row_drag(row), row_drag_preview(cx.weak_entity()))
+            .on_mouse_down(gpui::MouseButton::Right, self.overview_row_menu(key, cx))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if event.click_count() > 1 {
                     this.overview_open_here(key, window, cx);
@@ -2534,6 +2535,7 @@ impl SplitlaneApp {
                 style.bg(lerp_color(resting, ui.subtle, delta));
             })
             .on_drag(row_drag(row), row_drag_preview(cx.weak_entity()))
+            .on_mouse_down(gpui::MouseButton::Right, self.overview_row_menu(key, cx))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if event.click_count() > 1 {
                     this.overview_open_here(key, window, cx);
@@ -2641,6 +2643,7 @@ impl SplitlaneApp {
                 style.bg(lerp_color(resting, ui.subtle, delta));
             })
             .on_drag(row_drag(row), row_drag_preview(cx.weak_entity()))
+            .on_mouse_down(gpui::MouseButton::Right, self.overview_row_menu(key, cx))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if event.click_count() > 1 {
                     this.overview_open_here(key, window, cx);
@@ -2840,14 +2843,23 @@ impl SplitlaneApp {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(
-                        div()
+                    .child(match self.overview_rename_input(key) {
+                        Some(input) => div()
+                            .min_w_0()
+                            .bg(ui.overlay)
+                            .px_1()
+                            .rounded(tok::radius::METER)
+                            .text_size(tok::text::TITLE)
+                            .child(input)
+                            .into_any_element(),
+                        None => div()
                             .truncate()
                             .text_size(tok::text::TITLE)
                             .font_weight(gpui::FontWeight::MEDIUM)
                             .text_color(ui.text)
-                            .child(name),
-                    )
+                            .child(name)
+                            .into_any_element(),
+                    })
                     .child(
                         div()
                             .min_w_0()
@@ -2975,6 +2987,33 @@ impl SplitlaneApp {
                         .tooltip(crate::ui_primitives::text_tooltip("Stop this turn"))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             this.overview_interrupt(thread_id, cx);
+                        })),
+                )
+            })
+            // Rename, restart, delete, the last answer: what the rail's row
+            // offered, for the session on screen.
+            .when(self.overview_thread_target(key).is_some(), |header| {
+                header.child(
+                    div()
+                        .id(key_id("overview-session-menu", key))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(tok::row::SEARCH)
+                        .rounded(tok::radius::CONTROL)
+                        .cursor_pointer()
+                        .hover(|style| style.bg(ui.subtle))
+                        .tooltip(crate::ui_primitives::text_tooltip("More"))
+                        .child(
+                            gpui::svg()
+                                .size(tok::mono::LABEL)
+                                .path("icons/dots.svg")
+                                .text_color(ui.muted),
+                        )
+                        .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                            this.overview_open_session_menu(key, event.position(), cx);
+                            cx.stop_propagation();
                         })),
                 )
             })

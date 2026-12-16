@@ -37,13 +37,14 @@ pub(crate) const INLINE_MAX_BYTES: usize = 16 * 1024;
 /// become an archive nobody asked for.
 const SENT_ANSWER_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
-/// A pane that can receive a sent answer.
+/// A session on screen that can receive a sent answer.
 #[derive(Clone)]
 pub(crate) struct AnswerDestination {
     pub(crate) terminal: Entity<TerminalView>,
-    /// What the pane is showing, as its header says it.
+    /// The session's name, as its column's header says it.
     pub(crate) label: String,
-    /// Where it is (`left`, `top right`, ...), for the hint column.
+    /// Which column it is in (`left`, `right`), for the hint column; empty
+    /// when it is the only one.
     pub(crate) slot: &'static str,
 }
 
@@ -208,8 +209,8 @@ fn prune_answer_files(dir: &Path, now: SystemTime, max_age: Duration) {
 }
 
 impl SplitlaneApp {
-    /// The other panes of the project `source_thread_id` is showing in whose
-    /// active surface is a running agent.
+    /// The sessions in the Overview's other columns whose agent is running:
+    /// the two side by side are the case this is for.
     ///
     /// Asked on every frame a menu is up, so it reads only what is in memory.
     /// It cannot tell an agent that exited cleanly from one that is running -
@@ -221,39 +222,23 @@ impl SplitlaneApp {
         source_thread_id: u64,
         cx: &App,
     ) -> Vec<AnswerDestination> {
-        let Some(container) = self.workspaces.iter().find(|ws| {
-            ws.root.as_ref().is_some_and(|root| {
-                crate::app::agent_slots::agent_pane(root, source_thread_id, cx).is_some()
-            })
-        }) else {
-            return Vec::new();
-        };
-        let Some(root) = container.root.as_ref() else {
-            return Vec::new();
-        };
-        let form = root.root_form();
-        let leaves = root.collect_leaves();
-        let count = leaves.len();
-        leaves
+        let shown = self.terminals_on_screen(cx);
+        let count = shown.len();
+        shown
             .into_iter()
             .enumerate()
-            .filter_map(|(idx, pane)| {
-                let pane = pane.read(cx);
-                let terminal = pane.active_terminal_opt()?.clone();
+            .filter_map(|(idx, terminal)| {
                 let view = terminal.read(cx);
                 let thread_id = view.agent_thread_id?;
                 if thread_id == source_thread_id || view.terminal.exited.is_some() {
                     return None;
                 }
-                container
-                    .threads
-                    .iter()
-                    .find(|thread| thread.id == thread_id)?
-                    .terminal_agent?;
+                let thread = self.thread_by_id(thread_id)?;
+                thread.terminal_agent?;
                 Some(AnswerDestination {
-                    terminal: terminal.clone(),
-                    label: pane.active_tab_label(cx),
-                    slot: Self::pane_slot_label(idx, count, form),
+                    label: thread.title.clone(),
+                    slot: column_label(idx, count),
+                    terminal,
                 })
             })
             .collect()
@@ -293,7 +278,9 @@ impl SplitlaneApp {
         let source_title = thread.title.clone();
         let label = destination.label.clone();
         let target = destination.terminal.downgrade();
-        self.focus_surface_by_id(destination.terminal.entity_id().as_u64(), window, cx);
+        if !self.overview_focus_terminal(&destination.terminal, window, cx) {
+            self.focus_surface_by_id(destination.terminal.entity_id().as_u64(), window, cx);
+        }
 
         cx.spawn(async move |this, cx| {
             let outcome = smol::unblock(move || {
@@ -356,6 +343,15 @@ impl SplitlaneApp {
             });
         })
         .detach();
+    }
+}
+
+/// Which of `count` columns `idx` is, for the menu's hint column.
+fn column_label(idx: usize, count: usize) -> &'static str {
+    match (count, idx) {
+        (2, 0) => "left",
+        (2, 1) => "right",
+        _ => "",
     }
 }
 
@@ -474,5 +470,13 @@ mod tests {
         ] {
             assert!(failure_message(&outcome).is_some());
         }
+    }
+
+    /// Two columns are a side each; one column needs no hint.
+    #[test]
+    fn a_column_is_named_by_its_side() {
+        assert_eq!(super::column_label(0, 2), "left");
+        assert_eq!(super::column_label(1, 2), "right");
+        assert_eq!(super::column_label(0, 1), "");
     }
 }

@@ -8,6 +8,9 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ### Added
 
+- **A session's menu in the Overview:** `⋯` in its column's header, or a
+  right-click on its row in the queue. Rename, duplicate, restart, delete,
+  and copy its last answer or send it to the session in the other column.
 - **The Overview survives a restart:** it opens with the same sessions in
   its columns and the dividers where you left them.
 - **A session's files, inside its column in the Overview.** `Files` in the

@@ -60,22 +60,6 @@ use crate::pane::Pane;
 
 use super::tree::{LayoutChild, LayoutTree, SplitDirection};
 
-/// How a container's panes are arranged, as the toolbar's segmented control
-/// states it.
-///
-/// Distinct from [`SplitDirection`], which names **a divider**. A grid has two
-/// dividers, so no direction names it, and a third `SplitDirection` variant
-/// would have been a word meaning something else in the same type.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PaneForm {
-    /// Panes side by side. `SplitDirection::Vertical`.
-    Row,
-    /// Panes stacked. `SplitDirection::Horizontal`.
-    Column,
-    /// Two rows of two.
-    Grid,
-}
-
 /// The number of cells a grid has, which is also [`super::MAX_PANES`]. Named
 /// separately because the two are the same number for different reasons: four
 /// is the ceiling because there are four kinds a pane can be of, and a grid has
@@ -98,26 +82,6 @@ impl LayoutTree {
             return false;
         };
         rows.len() == 2 && rows.iter().all(|row| is_grid_row(&row.node))
-    }
-
-    /// Which of the three named forms this tree is in, or `None` for a single
-    /// pane - which has no arrangement to state, a different answer from any of
-    /// the three.
-    pub fn root_form(&self) -> Option<PaneForm> {
-        if self.is_grid() {
-            return Some(PaneForm::Grid);
-        }
-        match self {
-            LayoutTree::Leaf(_) => None,
-            LayoutTree::Container {
-                direction: SplitDirection::Vertical,
-                ..
-            } => Some(PaneForm::Row),
-            LayoutTree::Container {
-                direction: SplitDirection::Horizontal,
-                ..
-            } => Some(PaneForm::Column),
-        }
     }
 
     /// The two numbers a grid has: the left column's share of the width and the
@@ -289,7 +253,6 @@ mod tests {
         let tree = LayoutTree::grid_of_four(four(cx)).expect("four panes build a grid");
         assert!(tree.is_grid());
         assert_eq!(tree.leaf_count(), GRID_CELLS);
-        assert_eq!(tree.root_form(), Some(PaneForm::Grid));
     }
 
     #[gpui::test]
@@ -334,7 +297,6 @@ mod tests {
         let cx = cx.add_empty_window();
         let tree = LayoutTree::from_panes_equal(SplitDirection::Vertical, four(cx)).expect("row");
         assert!(!tree.is_grid());
-        assert_eq!(tree.root_form(), Some(PaneForm::Row));
     }
 
     #[gpui::test]
