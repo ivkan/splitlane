@@ -2719,6 +2719,10 @@ impl SplitlaneApp {
         let mut surface_ids: Vec<u64> = Vec::with_capacity(launches.len());
         for (i, (terminal, command, prompt)) in launches.into_iter().enumerate() {
             surface_ids.push(terminal.entity_id().as_u64());
+            // A pane starts its process when it is first drawn, and only the
+            // Overview's columns draw: every session the file lists is
+            // started here, or all but the focused one would wait unseen.
+            terminal.update(cx, |view, cx| view.ensure_backend_started(cx));
             if let Some(cmd) = command.filter(|c| !c.is_empty()) {
                 Self::schedule_launch_command(&terminal, cmd, prompt, i, cx);
             } else if let Some(prompt) = prompt.filter(|p| !p.is_empty()) {

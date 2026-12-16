@@ -1357,7 +1357,6 @@ impl SplitlaneApp {
                 diff_files_tree: false,
                 diff_collapsed_dirs: std::collections::HashSet::new(),
                 diff_file_filter,
-                diff_full_window: None,
             },
             // Start in the mode the user
             // left on quit. The Agents view is terminal-only and works

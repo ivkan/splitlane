@@ -102,7 +102,6 @@ actions!(
         // The design's `⤢` on the Review header: give the review the whole
         // window (one pane, no Files panel), and give it back on the second
         // press.
-        DiffFullWindow,
         // Copy the hunk under the
         // cursor as a unified diff (Ctrl+Shift+C inside the DiffView context).
         CopyDiffHunk,

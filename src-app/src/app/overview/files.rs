@@ -155,6 +155,19 @@ impl SplitlaneApp {
         Some(focus)
     }
 
+    /// The session in the current column and its project: what an action
+    /// from the keyboard, or from a button outside the column's header,
+    /// means by "this session".
+    pub(crate) fn overview_current_session(
+        &self,
+        cx: &Context<Self>,
+    ) -> Option<(SessionKey, usize)> {
+        let key = self.overview.as_ref()?.panes.current()?;
+        let (facts, _) = self.overview_facts(cx);
+        let ws_idx = facts.into_iter().find(|fact| fact.key == key)?.ws_idx;
+        Some((key, ws_idx))
+    }
+
     /// The session's terminal back in its column.
     pub(crate) fn overview_show_terminal(&mut self, key: SessionKey, cx: &mut Context<Self>) {
         if let Some(state) = self.overview.as_mut()

@@ -31,6 +31,56 @@ pub(crate) enum FocusedSurface {
 }
 
 impl SplitlaneApp {
+    /// Give the keyboard to `pane` - unless nothing draws it. Panes still
+    /// hold the terminals, but only the Overview's columns draw any, and a
+    /// handle no frame draws takes every key and chord with it. So a pane
+    /// whose terminal is not in a column hands the keyboard to the Overview.
+    pub(crate) fn focus_pane_if_shown(
+        &mut self,
+        pane: &gpui::Entity<crate::pane::Pane>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.overview.is_none() {
+            pane.read(cx).focus_handle(cx).focus(window, cx);
+            return;
+        }
+        let shown = pane.read(cx).active_terminal_opt().is_some_and(|view| {
+            self.terminals_on_screen(cx)
+                .iter()
+                .any(|on_screen| on_screen.entity_id() == view.entity_id())
+        });
+        if shown {
+            pane.read(cx).focus_handle(cx).focus(window, cx);
+        } else {
+            self.overview_focus.focus(window, cx);
+        }
+    }
+
+    /// `focus_pane_if_shown` for a project's first pane.
+    pub(crate) fn focus_first_pane_of(
+        &mut self,
+        ws_idx: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.overview.is_none() {
+            if let Some(ws) = self.workspaces.get(ws_idx) {
+                ws.focus_first(window, cx);
+            }
+            return;
+        }
+        let first = self
+            .workspaces
+            .get(ws_idx)
+            .and_then(|ws| ws.root.as_ref())
+            .and_then(|root| root.first_leaf());
+        match first {
+            Some(pane) => self.focus_pane_if_shown(&pane, window, cx),
+            None => self.overview_focus.focus(window, cx),
+        }
+    }
+
     /// Record which pane holds focus, keeping the one before it.
     ///
     /// Called once per frame from `render`. Focus resting anywhere that is not

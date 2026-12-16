@@ -106,7 +106,7 @@ impl SplitlaneApp {
 
         match focus_target {
             WorkspaceFocusTarget::FirstPane => {
-                self.workspaces[idx].focus_first(window, cx);
+                self.focus_first_pane_of(idx, window, cx);
             }
             WorkspaceFocusTarget::PaneTab { pane, tab_idx } => {
                 pane.update(cx, |p, cx| {
@@ -253,7 +253,7 @@ impl SplitlaneApp {
         self.watch_git_dir(&ws);
         self.workspaces.push(ws);
         self.active_idx = self.workspaces.len() - 1;
-        self.workspaces[self.active_idx].focus_first(window, cx);
+        self.focus_first_pane_of(self.active_idx, window, cx);
         self.save_session(cx);
         cx.notify();
     }
@@ -457,7 +457,7 @@ impl SplitlaneApp {
             } else if self.active_idx > idx {
                 self.active_idx -= 1;
             }
-            self.workspaces[self.active_idx].focus_first(window, cx);
+            self.focus_first_pane_of(self.active_idx, window, cx);
         }
         self.save_session(cx);
         cx.notify();
@@ -610,24 +610,27 @@ impl SplitlaneApp {
         }
     }
 
-    /// The file surface taking input, if one is.
+    /// The file surface taking input, if one is: a file shown in an
+    /// Overview column, which is the only place a file is drawn.
+    ///
+    /// Only the one holding the keyboard. Falling back would hand the editor
+    /// a file the reader is not in, which is the one answer worse than doing
+    /// nothing.
     fn focused_file_view(
         &self,
         window: &mut Window,
         cx: &App,
     ) -> Option<gpui::Entity<crate::file_view::FileView>> {
-        let pane = self
-            .workspaces
-            .iter()
-            // focus-exact: `⏎` is about the file the reader is looking at.
-            // Falling back would hand the editor a file from a pane they are
-            // not in, which is the one answer worse than doing nothing.
-            .find_map(|ws| ws.root.as_ref()?.focused_pane(window, cx))?;
-        let pane = pane.read(cx);
-        match pane.tabs.get(pane.selected_idx)? {
-            crate::pane::TabContent::Markdown(view) => Some(view.clone()),
+        let state = self.overview.as_ref()?;
+        state.in_column.values().find_map(|shown| match shown {
+            crate::app::overview::files::InColumn::File(view)
+                if gpui::Focusable::focus_handle(view.read(cx), cx)
+                    .contains_focused(window, cx) =>
+            {
+                Some(view.clone())
+            }
             _ => None,
-        }
+        })
     }
 
     pub(crate) fn commit_rename(&mut self, cx: &App) {

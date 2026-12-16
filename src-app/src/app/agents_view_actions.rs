@@ -156,36 +156,30 @@ impl SplitlaneApp {
         .detach();
     }
 
-    /// The agent surface the user is looking at: the one in the focused pane,
-    /// if that pane is showing one at all.
+    /// The agent session the user is looking at: the one in the Overview's
+    /// current column.
     ///
-    /// It used to read the selection, because an agent surface was shown
-    /// full-area and the selection was the whole of "which one". A surface is
-    /// a pane's content now, so the question is answered where every other
-    /// per-pane question is - by the pane that has the keyboard.
+    /// It used to be the one in the focused pane. Nothing draws panes since
+    /// the Overview became the only mode, and the focused pane could hold a
+    /// session that was nowhere on screen, so the session menu, `Copy last
+    /// answer` and the files tree's root named the wrong one. A column with
+    /// a terminal that has no record - a plain shell - names no session.
     pub(crate) fn current_thread_view_target(
         &self,
-        cx: &gpui::App,
+        _cx: &gpui::App,
     ) -> Option<crate::project::AgentsTarget> {
-        let ws_idx = self.active_idx;
-        let root = self.workspaces.get(ws_idx)?.root.as_ref()?;
-        let pane = self
-            .focused_pane_now
-            .as_ref()
-            .and_then(|weak| weak.upgrade())
-            .filter(|pane| root.contains_leaf(pane))
-            .or_else(|| root.first_leaf())?;
-        let thread_id = pane
-            .read(cx)
-            .active_terminal_opt()
-            .and_then(|view| view.read(cx).agent_thread_id)?;
-        let thread_idx = self
-            .workspaces
-            .get(ws_idx)?
-            .threads
-            .iter()
-            .position(|thread| thread.id == thread_id)?;
-        Some(crate::project::AgentsTarget::Thread { ws_idx, thread_idx })
+        let crate::app::overview::model::SessionKey::Surface(thread_id) =
+            self.overview.as_ref()?.panes.current()?
+        else {
+            return None;
+        };
+        self.workspaces.iter().enumerate().find_map(|(ws_idx, ws)| {
+            let thread_idx = ws
+                .threads
+                .iter()
+                .position(|thread| thread.id == thread_id)?;
+            Some(crate::project::AgentsTarget::Thread { ws_idx, thread_idx })
+        })
     }
 
     pub(crate) fn agents_environment_git_for_cwd(
@@ -953,11 +947,15 @@ impl SplitlaneApp {
     ) {
         // The keyboard path names what the focused pane is showing - the
         // same surface its own `⋯` would open the menu for.
-        let target =
-            self.current_thread_view_target(cx)
-                .unwrap_or(crate::project::AgentsTarget::Panes {
-                    ws_idx: self.active_idx,
-                });
+        // A column with no session record - a plain shell - names its
+        // project, which is the one on screen; not the last one chosen.
+        let target = self.current_thread_view_target(cx).unwrap_or_else(|| {
+            crate::project::AgentsTarget::Panes {
+                ws_idx: self
+                    .overview_current_session(cx)
+                    .map_or(self.active_idx, |(_, ws_idx)| ws_idx),
+            }
+        });
         // Anchor below the title bar near the brand slot. `render_open_agents_menu`
         // clamps to the window bounds if it would overflow the bottom.
         let position = gpui::point(px(12.), px(40.));

@@ -78,8 +78,24 @@ Notable changes to Splitlane are recorded here. The format follows
   toast that meant nothing, and `⌘W` (`close_tab`) closed the session shown
   in an Overview column. Their default chords are free. A `shortcuts` entry
   that names one of them is skipped with a warning when the config loads.
+- **`⤢` on the review, and `diff_full_window`.** It zoomed the review's pane,
+  and a review in the Overview is in a column, not a pane.
 
 ### Fixed
+
+- **Actions that worked on panes now work on the Overview's current
+  column.**
+  - `⌘D` (`open_diff_view`) and **Review** in the Files tree open the diff of
+    the session in the current column, in that column. They used to open it
+    in a pane nothing draws.
+  - `open_file_in_editor` finds a file shown in a column.
+  - The session menu (`open_agents_thread_menu`) and `copy_last_answer` act
+    on the session in the current column, not on whatever the hidden focused
+    pane held.
+  - `New shell` opens a terminal in the current column's project, in that
+    column.
+  - `New chat` opens the Overview's new-session card on General.
+  - A preset opens its focused session in a column, as `splitlane up` does.
 
 - **An agent idle beside a background command is in the Overview's Working,**
   saying `idle · 1 shell` and how long since its turn ended, as its rail row
