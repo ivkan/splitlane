@@ -258,7 +258,7 @@ impl SplitlaneApp {
                             mark.child(
                                 gpui::svg()
                                     .size(tok::mono::INLINE)
-                                    .path("icons/bulb.svg")
+                                    .path("icons/message.svg")
                                     .text_color(ui.text_tertiary),
                             )
                         } else {

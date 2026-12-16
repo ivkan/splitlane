@@ -463,7 +463,7 @@ impl SplitlaneApp {
             let lead = if Some(ws_idx) == general {
                 gpui::svg()
                     .size(tok::mono::INLINE)
-                    .path("icons/bulb.svg")
+                    .path("icons/message.svg")
                     .text_color(ui.text_tertiary)
                     .into_any_element()
             } else {
