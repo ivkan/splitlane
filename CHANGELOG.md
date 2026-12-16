@@ -6,6 +6,8 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-16
+
 ### Added
 
 - **A session's menu in the Overview:** `⋯` in its column's header, or a
@@ -23,9 +25,8 @@ Notable changes to Splitlane are recorded here. The format follows
   the agents; type a command to run in it, or nothing for an idle shell. A
   shell at its prompt stays in the queue, under Idle, while it is open on
   the right.
-- **Go to project or session in the Overview's header.** It opens `⌘K`,
-  and a session picked there while the Overview is open opens on the right
-  instead of taking you to its pane; with `⌘⏎` it opens beside.
+- **Go to project or session in the Overview's header.** It opens `⌘K`;
+  a session picked there opens on the right, and with `⌘⏎` beside.
 - **Two sessions side by side in the Overview,** from any projects.
   `⌘`-click a row, or `⌘⏎` on the row the arrows brought you to, opens it
   beside the session you were in. A click on a row replaces the session in
@@ -33,15 +34,33 @@ Notable changes to Splitlane are recorded here. The format follows
   column while its session goes on.
 - **The Overview's dividers can be dragged:** between the queue and the
   sessions, and between two sessions. Each column keeps room for a prompt.
-- **A row's last lines open once the pointer rests on it,** and no longer
-  under the selected row, which is open on the right. Rows no longer slide
-  under a pointer on its way to click or drag another.
 - **Drag a row of the Overview onto the sessions** to replace one, or onto
   the right part of a lone one to open it beside. A row open in a column
   carries a small frame saying which.
+- **Shells running a command are in the Overview,** as quiet rows of Working
+  that say what they run (`$ pnpm dev`) and for how long.
+- **A coordinator's side in the Overview lists the sessions it opened,** with
+  their states; a click selects one.
+- **General, the project for sessions without one.** Its folder,
+  `~/Splitlane/general`, is made on the first launch, and it is always the
+  last row of the rail. `New chat` starts there rather than in the home
+  folder.
+- **Start a session from the Overview** with the `+` in its header or `⌘N`:
+  pick the project and the agent, optionally type the task, press `⏎`. The
+  session starts and is selected.
+- **Window > Overview** in the macOS menu bar opens the Overview.
+- **Resting the pointer on a row of the Overview** shows the last lines of
+  its screen under it, or a waiting session's whole question and its
+  choices, without selecting it. Rows do not slide under a pointer on its
+  way to click or drag another.
 
 ### Changed
 
+- **The Overview is the only mode.** Splitlane opens on it and stays on it:
+  a project clicked in the rail, or switched to with its shortcut, shows its
+  sessions in the queue instead of its panes; `Esc` no longer leaves it, and
+  `⌘⇧K` and the chip bring the keyboard back to the queue. Settings open
+  over it and return to it.
 - **`splitlane up` opens its focused pane in the Overview.** The session
   marked `focus = true` (or the first one) opens in the current column,
   ready to type into, rather than in a pane the Overview does not show.
@@ -49,11 +68,6 @@ Notable changes to Splitlane are recorded here. The format follows
   mode and shells were drawn at their pane's size and scrolled sideways or
   cut at the top when the column was smaller; with no panes left to go back
   to, they now take the column's width and height.
-- **The Overview is the only mode.** Splitlane opens on it and stays on it:
-  a project clicked in the rail, or switched to with its shortcut, shows its
-  sessions in the queue instead of its panes; `Esc` no longer leaves it, and
-  `⌘⇧K` and the chip bring the keyboard back to the queue. Settings open
-  over it and return to it.
 - **`⏎` in the Overview opens the session where you are,** in its column,
   and puts the keyboard in its terminal, as a double click on a row does. A
   choice that asks what to do instead does the same. `Open in pane` is gone
@@ -109,31 +123,10 @@ Notable changes to Splitlane are recorded here. The format follows
     column.
   - `New chat` opens the Overview's new-session card on General.
   - A preset opens its focused session in a column, as `splitlane up` does.
-
 - **An agent idle beside a background command is in the Overview's Working,**
   saying `idle · 1 shell` and how long since its turn ended, as its rail row
   does. It was an ordinary idle row, and left the Overview after a day while
   the command still ran.
-
-## [0.6.0] - 2026-12-14
-
-### Added
-
-- **Shells running a command are in the Overview,** as quiet rows of Working
-  that say what they run (`$ pnpm dev`) and for how long.
-- **A coordinator's side in the Overview lists the sessions it opened,** with
-  their states; a click selects one.
-- **General, the project for sessions without one.** Its folder,
-  `~/Splitlane/general`, is made on the first launch, and it is always the
-  last row of the rail. `New chat` starts there rather than in the home
-  folder.
-- **Start a session from the Overview** with the `+` in its header or `⌘N`:
-  pick the project and the agent, optionally type the task, press `⏎`. The
-  session starts without taking a pane and is selected.
-- **Window > Overview** in the macOS menu bar opens the Overview.
-- **Hovering a row of the Overview** shows the last lines of its screen under
-  it, or a waiting session's whole question and its choices, without
-  selecting it.
 
 ## [0.5.0] - 2026-12-13
 
