@@ -863,7 +863,16 @@ impl SplitlaneApp {
                     crate::terminal::view::TerminalEvent::HostSessionChanged => {
                         this.save_session(cx);
                     }
-                    _ => {}
+                    // A session's directory is its own: following it would
+                    // move its project's directory along with one agent.
+                    crate::terminal::view::TerminalEvent::CwdChanged(_) => {}
+                    // Everything else is what any terminal's owner handles.
+                    // This view is the session's only owner: the pane that
+                    // shows it takes it as an existing tab and subscribes to
+                    // nothing, so without this its output never started a
+                    // process scan, and an agent typed into a shell went
+                    // unseen.
+                    _ => this.handle_terminal_event(src, event, cx),
                 }
             },
         )
