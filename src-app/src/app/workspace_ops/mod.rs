@@ -106,7 +106,7 @@ impl SplitlaneApp {
 
         match focus_target {
             WorkspaceFocusTarget::FirstPane => {
-                self.workspaces[idx].focus_first(window, cx);
+                self.focus_first_pane_of(idx, window, cx);
             }
             WorkspaceFocusTarget::PaneTab { pane, tab_idx } => {
                 pane.update(cx, |p, cx| {
@@ -253,7 +253,7 @@ impl SplitlaneApp {
         self.watch_git_dir(&ws);
         self.workspaces.push(ws);
         self.active_idx = self.workspaces.len() - 1;
-        self.workspaces[self.active_idx].focus_first(window, cx);
+        self.focus_first_pane_of(self.active_idx, window, cx);
         self.save_session(cx);
         cx.notify();
     }
@@ -457,7 +457,7 @@ impl SplitlaneApp {
             } else if self.active_idx > idx {
                 self.active_idx -= 1;
             }
-            self.workspaces[self.active_idx].focus_first(window, cx);
+            self.focus_first_pane_of(self.active_idx, window, cx);
         }
         self.save_session(cx);
         cx.notify();

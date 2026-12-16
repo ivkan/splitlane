@@ -947,11 +947,15 @@ impl SplitlaneApp {
     ) {
         // The keyboard path names what the focused pane is showing - the
         // same surface its own `⋯` would open the menu for.
-        let target =
-            self.current_thread_view_target(cx)
-                .unwrap_or(crate::project::AgentsTarget::Panes {
-                    ws_idx: self.active_idx,
-                });
+        // A column with no session record - a plain shell - names its
+        // project, which is the one on screen; not the last one chosen.
+        let target = self.current_thread_view_target(cx).unwrap_or_else(|| {
+            crate::project::AgentsTarget::Panes {
+                ws_idx: self
+                    .overview_current_session(cx)
+                    .map_or(self.active_idx, |(_, ws_idx)| ws_idx),
+            }
+        });
         // Anchor below the title bar near the brand slot. `render_open_agents_menu`
         // clamps to the window bounds if it would overflow the bottom.
         let position = gpui::point(px(12.), px(40.));

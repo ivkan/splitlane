@@ -94,9 +94,9 @@ mod workspace;
 use crate::window_chrome::title_bar;
 
 use gpui::{
-    Animation, AnimationExt, App, Context, CursorStyle, Entity, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, PathBuilder, Pixels, Point, Render, SharedString, Styled,
-    Window, WindowBounds, WindowDecorations, WindowOptions, canvas, div, point, prelude::*, px,
+    Animation, AnimationExt, App, Context, CursorStyle, Entity, FocusHandle, InteractiveElement,
+    IntoElement, PathBuilder, Pixels, Point, Render, SharedString, Styled, Window, WindowBounds,
+    WindowDecorations, WindowOptions, canvas, div, point, prelude::*, px,
 };
 use gpui_platform::application;
 use notify::Watcher;
@@ -2013,7 +2013,7 @@ impl Render for SplitlaneApp {
         // Focus the pane created by a drop-to-split. Deferred
         // here from the `DropSplit` subscription handler (no `Window` there).
         if let Some(pane) = self.pending_pane_focus.take() {
-            pane.read(cx).focus_handle(cx).focus(window, cx);
+            self.focus_pane_if_shown(&pane, window, cx);
         }
         if let Some(handle) = self.pending_focus.take() {
             handle.focus(window, cx);
@@ -3340,27 +3340,30 @@ fn mount_splitlane_app(window: &mut Window, cx: &mut App) -> Entity<SplitlaneApp
     });
 
     view.update(cx, |app, cx| {
-        if let Some(ws) = app.workspaces.get(app.active_idx) {
-            // `FOCUS.md`: the restored window focuses the FIRST pane, and
-            // `prevFocus` is the second (the first when there is only one).
-            // Restoring the previously focused pane would be defensible;
-            // restoring focus to a shell that came back empty is not.
-            ws.focus_first(window, cx);
-            if let Some(root) = ws.root.as_ref() {
-                let leaves = root.collect_leaves();
-                // Both halves of the pair, not just the previous one:
-                // `track_pane_focus` runs on the first frame, sees a focused
-                // pane it has no record of, and would push the record it does
-                // have (nothing) into `prevFocus` - wiping the priming before
-                // the first keystroke.
-                let now = leaves.first().map(gpui::Entity::downgrade);
-                let before = leaves
-                    .get(1)
-                    .or_else(|| leaves.first())
-                    .map(gpui::Entity::downgrade);
-                app.focused_pane_now = now;
-                app.focused_pane_before = before;
-            }
+        // `FOCUS.md`: the restored window focuses the FIRST pane, and
+        // `prevFocus` is the second (the first when there is only one).
+        // Restoring the previously focused pane would be defensible;
+        // restoring focus to a shell that came back empty is not. A pane
+        // the Overview does not show leaves the keyboard in the Overview.
+        app.focus_first_pane_of(app.active_idx, window, cx);
+        if let Some(root) = app
+            .workspaces
+            .get(app.active_idx)
+            .and_then(|ws| ws.root.as_ref())
+        {
+            let leaves = root.collect_leaves();
+            // Both halves of the pair, not just the previous one:
+            // `track_pane_focus` runs on the first frame, sees a focused
+            // pane it has no record of, and would push the record it does
+            // have (nothing) into `prevFocus` - wiping the priming before
+            // the first keystroke.
+            let now = leaves.first().map(gpui::Entity::downgrade);
+            let before = leaves
+                .get(1)
+                .or_else(|| leaves.first())
+                .map(gpui::Entity::downgrade);
+            app.focused_pane_now = now;
+            app.focused_pane_before = before;
         }
     });
     view
