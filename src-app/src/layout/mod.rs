@@ -7,7 +7,7 @@
 //! - at most [`MAX_PANES`] leaves, enforced by the insert itself rather than
 //!   by each of the seven call sites that used to re-check it;
 //! - one of **a row of N**, **a column of N**, or **a grid of four**
-//!   ([`PaneForm`]). The first two are flat - exactly one container, whose
+//!   The first two are flat - exactly one container, whose
 //!   children are all leaves - and a split in the other direction re-orients
 //!   that container instead of nesting a second one, so "which way are the
 //!   panes arranged" always has one answer. The grid is the only form that
@@ -44,7 +44,6 @@ mod render;
 mod serde;
 mod tree;
 
-pub use grid::PaneForm;
 pub(crate) use tree::DIVIDER_PX;
 /// Only the drag clamp uses this number in anger; it is re-exported for the
 /// test that keeps it distinct from the targeting ladder's 320px threshold,

@@ -168,18 +168,7 @@ impl SplitlaneApp {
         &self,
         _cx: &gpui::App,
     ) -> Option<crate::project::AgentsTarget> {
-        let crate::app::overview::model::SessionKey::Surface(thread_id) =
-            self.overview.as_ref()?.panes.current()?
-        else {
-            return None;
-        };
-        self.workspaces.iter().enumerate().find_map(|(ws_idx, ws)| {
-            let thread_idx = ws
-                .threads
-                .iter()
-                .position(|thread| thread.id == thread_id)?;
-            Some(crate::project::AgentsTarget::Thread { ws_idx, thread_idx })
-        })
+        self.overview_thread_target(self.overview.as_ref()?.panes.current()?)
     }
 
     pub(crate) fn agents_environment_git_for_cwd(
