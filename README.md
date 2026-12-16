@@ -149,9 +149,10 @@ with a status you can see.
   everything under the session you opened, and each works in its opener's
   worktree.
 - **A session you opened is yours.** When an agent sends to one, nothing is
-  written and you are asked, in that agent's own pane: `plan wants to send
-  messages to api`. Your answer holds for that pair of sessions until you quit.
-  `Stop plan driving` takes it back, and an agent never closes a session you
+  written and you are asked, in that agent's column in the Overview: `plan
+  wants to send messages to api`, with `Allow` and `Don't allow`. Your answer
+  holds for that pair of sessions until you quit. `Stop plan driving`, in the
+  session's menu, takes it back, and an agent never closes a session you
   opened.
 - **An agent closes only what it opened**, and what those sessions opened.
   Even then, a session in the middle of a turn, or waiting for a person,
