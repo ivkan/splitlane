@@ -821,6 +821,15 @@ impl SplitlaneApp {
         {
             return;
         }
+        // The listener sits on the Overview's root, and the columns - a
+        // session's terminal, its Files tree - are inside it. A key typed
+        // there bubbles up here after the terminal has sent it to its
+        // program, so an arrow meant for an agent's question also moved the
+        // queue's selection and swapped the session under the answer. The
+        // queue's keys are the queue's only while it has the keyboard itself.
+        if !self.overview_focus.is_focused(window) {
+            return;
+        }
         let key = event.keystroke.key.as_str();
         let modifiers = event.keystroke.modifiers;
         if key == "enter" && modifiers.secondary() && !modifiers.shift && !modifiers.alt {
@@ -2396,11 +2405,16 @@ impl SplitlaneApp {
             .on_drag(row_drag(row), row_drag_preview(cx.weak_entity()))
             .on_mouse_down(gpui::MouseButton::Right, self.overview_row_menu(key, cx))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                // A session that needs you is clicked to be answered: the
+                // keyboard goes to its terminal, where its question takes
+                // the arrows and the digits, as a double click does.
                 if event.click_count() > 1 {
                     this.overview_open_here(key, window, cx);
                 } else if event.modifiers().secondary() {
                     // ⌘-click: beside the session you are in.
                     this.overview_open_beside(key, cx);
+                } else if in_block {
+                    this.overview_open_here(key, window, cx);
                 } else {
                     this.overview_select(key, cx);
                 }
