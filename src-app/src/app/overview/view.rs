@@ -49,6 +49,9 @@ pub(crate) struct OverviewState {
     pub(crate) filter: ChosenFilter,
     /// `Idle · N` unfolded.
     pub(crate) idle_open: bool,
+    /// `Idle · N` was unfolded by choosing a filter with nothing else in
+    /// it, not by hand, so the next filter folds it again.
+    idle_opened_for_filter: bool,
     /// Coordinators whose sessions are shown under them.
     pub(crate) open_groups: HashSet<u64>,
     /// The thin rail lists every project, not only the active ones.
@@ -155,15 +158,50 @@ impl SplitlaneApp {
         let Some(id) = self.workspaces.get(ws_idx).map(|ws| ws.id) else {
             return;
         };
-        if let Some(state) = self.overview.as_mut() {
-            state.filter = ChosenFilter::Project(id);
-            state.filter_open = false;
-        }
+        self.set_overview_filter(ChosenFilter::Project(id), cx);
         if self.settings_section.is_some() {
             self.close_settings(cx);
         }
         self.overview_focus.focus(window, cx);
         cx.notify();
+    }
+
+    /// Show the sessions `filter` lets through. A filter with nothing but
+    /// idle sessions in it opens `Idle · N`: a folded count would be all the
+    /// queue showed, and the project was picked to see its sessions. Folded
+    /// again by the next filter unless it was opened by hand.
+    pub(crate) fn set_overview_filter(&mut self, filter: ChosenFilter, cx: &mut Context<Self>) {
+        let Some(state) = self.overview.as_mut() else {
+            return;
+        };
+        state.filter = filter;
+        state.filter_open = false;
+        if state.idle_opened_for_filter {
+            state.idle_open = false;
+            state.idle_opened_for_filter = false;
+        }
+        let queue = self.overview_queue_now(cx);
+        let only_idle = queue.needs_you.is_empty()
+            && queue.finished.is_empty()
+            && queue.working.is_empty()
+            && !queue.idle.is_empty();
+        if let Some(state) = self.overview.as_mut()
+            && only_idle
+            && !state.idle_open
+        {
+            state.idle_open = true;
+            state.idle_opened_for_filter = true;
+        }
+        cx.notify();
+    }
+
+    /// The project the Overview is filtered to, by its place in the rail's
+    /// list, for the rail to mark it.
+    pub(crate) fn overview_filtered_project(&self) -> Option<usize> {
+        match self.resolve_overview_filter() {
+            OverviewFilter::Project(ws_idx) => Some(ws_idx),
+            _ => None,
+        }
     }
 
     /// Open the Overview with the first session that needs the reader
@@ -285,7 +323,13 @@ impl SplitlaneApp {
         let (filter, selected, held) = self
             .overview
             .as_ref()
-            .map(|state| (state.filter, state.selected, state.held))
+            .map(|state| {
+                (
+                    state.filter,
+                    state.selected,
+                    model::shown_hold(state.held, state.idle_open),
+                )
+            })
             .unwrap_or((ChosenFilter::All, None, None));
         model::overview_queue(
             &facts,
@@ -1775,6 +1819,7 @@ impl SplitlaneApp {
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         if let Some(state) = this.overview.as_mut() {
                             state.idle_open = !state.idle_open;
+                            state.idle_opened_for_filter = false;
                         }
                         cx.notify();
                     })),
@@ -2125,11 +2170,7 @@ impl SplitlaneApp {
                 .child(div().flex_1().min_w_0().truncate().child(label))
                 .children(trail)
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    if let Some(state) = this.overview.as_mut() {
-                        state.filter = filter;
-                        state.filter_open = false;
-                    }
-                    cx.notify();
+                    this.set_overview_filter(filter, cx);
                 }))
                 .into_any_element()
         };
