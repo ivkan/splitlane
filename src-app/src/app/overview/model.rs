@@ -98,6 +98,8 @@ pub(crate) struct SessionFact {
     /// Commands an idle agent left running in the background. The agent
     /// wakes when each one ends, so the session is not at rest.
     pub(crate) background_shells: u32,
+    /// How long ago it was last on screen in a column, when it has been.
+    pub(crate) shown_secs: Option<u64>,
 }
 
 impl SessionFact {
@@ -451,8 +453,8 @@ pub(crate) fn overview_queue(
     });
     working.sort_by_key(|(fact, _)| rail_order(fact));
     idle.sort_by(|(a, _), (b, _)| {
-        a.state_secs
-            .cmp(&b.state_secs)
+        quiet_for(a)
+            .cmp(&quiet_for(b))
             .then(rail_order(a).cmp(&rail_order(b)))
     });
 
@@ -487,9 +489,10 @@ fn passes(filter: OverviewFilter, ws_idx: usize, project: Option<&ProjectFact>) 
     }
 }
 
-/// Idle for less than a day, or for a time nobody measured.
+/// Untouched for less than a day - no turn ended and not shown in a column
+/// - or for a time nobody measured.
 fn fresh(fact: &SessionFact) -> bool {
-    fact.state_secs.is_none_or(|secs| secs < IDLE_LIMIT_SECS)
+    quiet_for(fact).is_none_or(|secs| secs < IDLE_LIMIT_SECS)
 }
 
 fn group_of(
@@ -539,6 +542,19 @@ fn group_of(
 /// held is the place that was selected, not the first place the key turns
 /// up. And a group is never taken apart to hold its lead: the lead's row is
 /// copied, the group stays where it is.
+/// How long an idle session has gone untouched, for Idle's order: since its
+/// last turn ended or since it was last in a column, whichever is later. A
+/// session you looked at without sending anything was in use too. `None` -
+/// gone idle at a moment nobody observed - reads as just now, and sorts
+/// first, as it did when only the turn was counted.
+pub(crate) fn quiet_for(fact: &SessionFact) -> Option<u64> {
+    match (fact.state_secs, fact.shown_secs) {
+        (None, _) => None,
+        (Some(idle), Some(shown)) => Some(idle.min(shown)),
+        (Some(idle), None) => Some(idle),
+    }
+}
+
 /// The place a selected row is held in, while that place can be seen.
 ///
 /// A row is held where it was selected so that it does not jump under the
@@ -577,17 +593,21 @@ fn hold_in_place(queue: &mut OverviewQueue, held: HeldPlace) {
     else {
         return;
     };
+    // A lead held in Needs you or Finished comes back as its own row there
+    // and leaves its group where it is: those two take any session, a lead
+    // too, beside its group. Working and Idle say where a session stands,
+    // and a session stands in one: held in the other of the two, the group
+    // moves with its lead rather than leave a copy of it behind.
+    let copies_lead = matches!(held.section, Section::NeedsYou | Section::Finished);
     let taken = match from {
         Section::NeedsYou => Entry::Row(queue.needs_you.remove(at)),
         Section::Finished => Entry::Row(queue.finished.remove(at)),
         Section::Working => match &queue.working[at] {
-            Entry::Group(group) if held.section != Section::Working => {
-                Entry::Row(group.lead.clone())
-            }
+            Entry::Group(group) if copies_lead => Entry::Row(group.lead.clone()),
             _ => queue.working.remove(at),
         },
         Section::Idle => match &queue.idle[at] {
-            Entry::Group(group) if held.section != Section::Idle => Entry::Row(group.lead.clone()),
+            Entry::Group(group) if copies_lead => Entry::Row(group.lead.clone()),
             _ => queue.idle.remove(at),
         },
     };
@@ -755,6 +775,7 @@ mod tests {
             unread_secs: None,
             opened_by: None,
             text: None,
+            shown_secs: None,
         }
     }
 
@@ -1222,6 +1243,48 @@ mod tests {
         assert_eq!(keys(&queue.needs_you), [1]);
         assert_eq!(entry_keys(&queue.working), [1]);
         assert!(matches!(queue.working[0], Entry::Group(_)));
+    }
+
+    /// Idle lists the session used last first: looked at in a column counts
+    /// as use, as a turn ending does.
+    #[test]
+    fn idle_counts_a_session_shown_in_a_column_as_used() {
+        let mut looked_at = fact(1, 0, FactState::Idle, 3 * MIN);
+        looked_at.shown_secs = Some(10);
+        let facts = [
+            fact(2, 0, FactState::Idle, MIN),
+            looked_at,
+            fact(3, 0, FactState::Idle, 2 * MIN),
+        ];
+        let queue = build(&facts);
+        assert_eq!(entry_keys(&queue.idle), [1, 2, 3]);
+    }
+
+    /// A coordinator selected while its group was quiet, whose sessions then
+    /// went to work, is held in Idle - with its group, not as a copy of its
+    /// row beside the group in Working.
+    #[test]
+    fn a_lead_held_in_the_other_of_working_and_idle_brings_its_group() {
+        let facts = [
+            fact(1, 0, FactState::Idle, MIN),
+            opened_by(fact(2, 0, FactState::Running, MIN), 1),
+            fact(3, 0, FactState::Idle, MIN),
+        ];
+        let held = HeldPlace {
+            key: SessionKey::Surface(1),
+            section: Section::Idle,
+            index: 0,
+        };
+        let queue = overview_queue(
+            &facts,
+            &projects(),
+            OverviewFilter::All,
+            Some(held.key),
+            Some(held),
+        );
+        assert!(queue.working.is_empty(), "no copy left in Working");
+        assert_eq!(entry_keys(&queue.idle), [1, 3]);
+        assert!(matches!(queue.idle[0], Entry::Group(_)));
     }
 
     /// The opener's name is a name too: a private row does not show it.

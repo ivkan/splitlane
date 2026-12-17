@@ -8,6 +8,9 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ### Changed
 
+- **Idle lists the session you used last first,** counting a session
+  looked at in a column as used, not only one whose turn ended. The same
+  goes for how long a session stays in Idle.
 - **The rail marks what the queue shows.** The project the Overview is
   filtered to is highlighted in the rail, and kept in sight there while it
   is quiet; `Overview` is highlighted while every project is shown, and a
@@ -29,6 +32,10 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ### Fixed
 
+- **A coordinator held where it was selected no longer shows twice.**
+  Selected while its sessions were quiet, it stayed in Idle when they went
+  to work, and its row was copied there while its group stood in Working.
+  Its group now moves with it.
 - **A session selected while idle and then put to work stays in the
   queue.** The row was held where it was selected, inside a folded
   `Idle · N`, so the session you were typing into left the queue while it

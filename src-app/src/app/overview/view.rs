@@ -195,6 +195,37 @@ impl SplitlaneApp {
         cx.notify();
     }
 
+    /// Date every session on screen in a column as seen now, for Idle's
+    /// order ([`model::quiet_for`]). Called each frame the Overview draws;
+    /// it only writes a number, and the session file picks it up on its next
+    /// save.
+    fn overview_stamp_shown(&mut self) {
+        let Some(state) = self.overview.as_ref() else {
+            return;
+        };
+        let shown: Vec<u64> = state
+            .panes
+            .keys()
+            .iter()
+            .filter_map(|key| match key {
+                SessionKey::Surface(id) => Some(*id),
+                SessionKey::Pane(_) => None,
+            })
+            .collect();
+        if shown.is_empty() {
+            return;
+        }
+        let now = crate::project::now_unix_secs();
+        for thread in self
+            .workspaces
+            .iter_mut()
+            .flat_map(|ws| ws.threads.iter_mut())
+            .filter(|thread| shown.contains(&thread.id))
+        {
+            thread.shown_secs = Some(now);
+        }
+    }
+
     /// The project the Overview is filtered to, by its place in the rail's
     /// list, for the rail to mark it.
     pub(crate) fn overview_filtered_project(&self) -> Option<usize> {
@@ -1721,6 +1752,7 @@ impl SplitlaneApp {
         let _ = window;
         let ui = crate::theme::ui_colors();
         self.overview_settle_rename(cx);
+        self.overview_stamp_shown();
         if !cx.has_active_drag()
             && let Some(state) = self.overview.as_mut()
         {

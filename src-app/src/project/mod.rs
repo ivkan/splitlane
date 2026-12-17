@@ -546,6 +546,10 @@ pub struct Thread {
     /// agent: a session file created inside it may be this surface's even
     /// after it was closed. Transient.
     pub agent_seen_secs: Option<i64>,
+    /// When this surface was last on screen in an Overview column, Unix
+    /// seconds; kept in the session file as `shown_at`. Idle's order counts
+    /// it as use. See [`crate::app::overview::model::quiet_for`].
+    pub shown_secs: Option<i64>,
     /// A shell surface in which the per-pane scan last found an agent
     /// running: one a person started by hand. Such a shell counts as an
     /// agent session when the app is left, and an idle shell does not.
@@ -672,6 +676,7 @@ impl Thread {
             // restamps it.
             launched_at_secs: Some(now_unix_secs()),
             agent_seen_secs: None,
+            shown_secs: None,
             shell_runs_agent: false,
             running_commands: Vec::new(),
             commands_read_secs: None,
@@ -795,6 +800,7 @@ impl Thread {
             // restamps it.
             launched_at_secs: Some(now_unix_secs()),
             agent_seen_secs: None,
+            shown_secs: None,
             shell_runs_agent: false,
             running_commands: Vec::new(),
             commands_read_secs: None,
@@ -868,6 +874,7 @@ pub fn thread_to_surface(t: &Thread, slot: Option<usize>) -> ProjectSurface {
             host_session: t.host_session.clone(),
             transcript_cwd: t.transcript_cwd.clone(),
             idle_since: t.idle_since_secs(),
+            shown_at: t.shown_secs,
         }),
     }
 }
@@ -1021,6 +1028,11 @@ pub fn thread_from_surface(s: &ProjectSurface) -> Option<Thread> {
         opening_prompt_key: None,
         launched_at_secs: None,
         agent_seen_secs: None,
+        // The same check as `idle_since`: a date from the future or before
+        // 1970 is not evidence of anything.
+        shown_secs: payload
+            .shown_at
+            .filter(|at| (1..=now_unix_secs()).contains(at)),
         shell_runs_agent: false,
         running_commands: Vec::new(),
         commands_read_secs: None,
@@ -1458,6 +1470,7 @@ mod tests {
                 host_session: None,
                 transcript_cwd: None,
                 idle_since: None,
+                shown_at: None,
             }),
         }
     }
