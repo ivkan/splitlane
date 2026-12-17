@@ -1,12 +1,10 @@
 //! The rail beside the Overview.
 //!
-//! The `Overview` row stands first in the rail, with the chord that brings
-//! the keyboard to the queue; a click on it shows every project's sessions.
 //! The rail thins to the projects with something going on - a session at
 //! work, waiting, failed or with a result nobody has read - each with one dot
 //! for the most pressing of them. The quiet ones fold behind a count. A click
-//! on a project shows its sessions in the queue, and the rail marks it, as it
-//! marks `Overview` while no project is picked.
+//! on a project shows its sessions in the queue, and the rail marks it; the
+//! filter's `×` or `All projects` shows every project again.
 
 use gpui::{
     AnyElement, ClickEvent, Context, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -46,72 +44,6 @@ pub(crate) fn project_pulses(facts: &[SessionFact], projects: usize) -> Vec<Opti
 }
 
 impl SplitlaneApp {
-    /// The rail's first row.
-    pub(crate) fn render_overview_rail_entry(
-        &self,
-        ui: crate::theme::UiColors,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        // The Overview is always open; what the row says is whether the queue
-        // shows every project, the way a project's row says it shows that one.
-        let selected = self.overview_open() && self.overview_filtered_project().is_none();
-        let resting = if selected {
-            crate::app::constants::sidebar_tab_active_background()
-        } else {
-            ui.subtle.opacity(0.0)
-        };
-        let chord = self
-            .shortcut_for_action("open_attention_queue")
-            .map(|key| SharedString::from(key.to_string()));
-        div()
-            .px(tok::space::MD)
-            .pt(tok::space::SM)
-            .child(
-                div()
-                    .id("rail-overview")
-                    .flex()
-                    .items_center()
-                    .gap(tok::space::LG)
-                    .h(tok::row::PROJECT)
-                    .px(tok::space::LG)
-                    .rounded(tok::radius::SMALL)
-                    .bg(resting)
-                    .text_size(tok::text::ROW)
-                    .font_weight(gpui::FontWeight::MEDIUM)
-                    .text_color(if selected { ui.text } else { ui.text_secondary })
-                    .child(
-                        gpui::svg()
-                            .flex_none()
-                            .size(tok::mono::INLINE)
-                            .path("icons/overview.svg")
-                            .text_color(if selected { ui.text } else { ui.text_tertiary }),
-                    )
-                    .child(div().flex_1().min_w_0().truncate().child("Overview"))
-                    .children(chord.map(|chord| {
-                        div()
-                            .flex_none()
-                            .font_family(tok::font::MONO)
-                            .text_size(tok::mono::LABEL)
-                            .text_color(ui.dim)
-                            .child(chord)
-                    }))
-                    .cursor_pointer()
-                    .animated_hover(move |style, delta| {
-                        style.bg(lerp_color(resting, ui.subtle, delta));
-                    })
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        if this.overview_open() {
-                            this.set_overview_filter(
-                                crate::app::overview::view::ChosenFilter::All,
-                                cx,
-                            );
-                        }
-                        this.toggle_overview(window, cx);
-                    })),
-            )
-            .into_any_element()
-    }
-
     /// The thin rail: the projects with something going on, and a fold for
     /// the rest.
     pub(crate) fn render_overview_rail_list(
@@ -208,6 +140,50 @@ impl SplitlaneApp {
         if let Some(ws_idx) = general {
             list = list.child(self.overview_rail_project(ws_idx, pulses[ws_idx], true, ui, cx));
         }
+        // The way to a new project, which the rail of panes had in its
+        // header and this rail did not: only `⌘⇧O` reached it.
+        let chord = self
+            .shortcut_for_action("new_workspace")
+            .map(|key| SharedString::from(key.to_string()));
+        list = list.child(
+            div()
+                .id("rail-overview-new-project")
+                .flex()
+                .items_center()
+                .gap(tok::space::LG)
+                .h(tok::row::PROJECT)
+                .px(tok::space::LG)
+                .rounded(tok::radius::SMALL)
+                .text_size(tok::text::CONTROL)
+                .text_color(ui.text_tertiary)
+                .cursor_pointer()
+                .hover(|style| style.bg(ui.subtle))
+                .child(
+                    div()
+                        .flex_none()
+                        .w(tok::overview::MARK_W)
+                        .flex()
+                        .justify_center()
+                        .child(
+                            gpui::svg()
+                                .size(tok::mono::INLINE)
+                                .path("icons/plus.svg")
+                                .text_color(ui.text_tertiary),
+                        ),
+                )
+                .child(div().flex_1().min_w_0().truncate().child("New project"))
+                .children(chord.map(|chord| {
+                    div()
+                        .flex_none()
+                        .font_family(tok::font::MONO)
+                        .text_size(tok::mono::LABEL)
+                        .text_color(ui.dim)
+                        .child(chord)
+                }))
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.create_workspace_with_picker(window, cx);
+                })),
+        );
         div()
             .id("rail-overview-list")
             .flex_1()
@@ -215,6 +191,8 @@ impl SplitlaneApp {
             .overflow_x_hidden()
             .overflow_y_scroll()
             .px(tok::space::MD)
+            // The `Overview` row above used to give the list its top margin.
+            .pt(tok::space::SM)
             .pb(tok::space::MD)
             .child(list)
             .into_any_element()

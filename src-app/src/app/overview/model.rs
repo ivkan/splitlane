@@ -555,6 +555,34 @@ pub(crate) fn quiet_for(fact: &SessionFact) -> Option<u64> {
     }
 }
 
+/// The section a session stands in by its own state, before any hold.
+pub(crate) fn natural_section(fact: &SessionFact) -> Section {
+    if fact.state.needs_a_person() {
+        Section::NeedsYou
+    } else if fact.unread_secs.is_some() && !fact.at_work() {
+        Section::Finished
+    } else if fact.at_work() {
+        Section::Working
+    } else {
+        Section::Idle
+    }
+}
+
+/// Whether a selected row is still held where it was selected.
+///
+/// The hold is there so a row does not leave from under the pointer - an
+/// answer given from its row would otherwise slide the next row under the
+/// click. With the pointer on no row there is nothing to slide under, and a
+/// session answered in its terminal kept saying "Answered" in Needs you while
+/// it ran. So a row whose state has left its section is let go then.
+pub(crate) fn hold_still_needed(
+    held: &HeldPlace,
+    fact: Option<&SessionFact>,
+    pointer_on_a_row: bool,
+) -> bool {
+    pointer_on_a_row || fact.is_some_and(|fact| natural_section(fact) == held.section)
+}
+
 /// The place a selected row is held in, while that place can be seen.
 ///
 /// A row is held where it was selected so that it does not jump under the
@@ -572,6 +600,16 @@ fn hold_in_place(queue: &mut OverviewQueue, held: HeldPlace) {
         matches!(entry, Entry::Group(group) if group.members.iter().any(|(_, m)| m.key == held.key))
     });
     if in_a_group && matches!(held.section, Section::Working | Section::Idle) {
+        return;
+    }
+    // Working and Idle say what a session is doing. Held, a row keeps its
+    // place inside its section, so it does not slide under the pointer as
+    // the order changes; it is not kept in a section its state has left. A
+    // session selected while idle and then put to work - the one you are
+    // typing into - stayed in Idle, at the bottom, looking idle.
+    if matches!(held.section, Section::Working | Section::Idle)
+        && position_in(queue, held.section, held.key).is_none()
+    {
         return;
     }
     if let Some(at) = position_in(queue, held.section, held.key) {
@@ -1261,10 +1299,10 @@ mod tests {
     }
 
     /// A coordinator selected while its group was quiet, whose sessions then
-    /// went to work, is held in Idle - with its group, not as a copy of its
-    /// row beside the group in Working.
+    /// went to work, stands with its group in Working: a hold does not keep
+    /// a session in a section its state has left, nor copy its row there.
     #[test]
-    fn a_lead_held_in_the_other_of_working_and_idle_brings_its_group() {
+    fn a_lead_held_in_idle_goes_to_work_with_its_group() {
         let facts = [
             fact(1, 0, FactState::Idle, MIN),
             opened_by(fact(2, 0, FactState::Running, MIN), 1),
@@ -1282,9 +1320,49 @@ mod tests {
             Some(held.key),
             Some(held),
         );
-        assert!(queue.working.is_empty(), "no copy left in Working");
-        assert_eq!(entry_keys(&queue.idle), [1, 3]);
-        assert!(matches!(queue.idle[0], Entry::Group(_)));
+        assert_eq!(entry_keys(&queue.working), [1]);
+        assert!(matches!(queue.working[0], Entry::Group(_)));
+        assert_eq!(entry_keys(&queue.idle), [3], "no copy left in Idle");
+    }
+
+    /// An answered row stays in Needs you while the pointer is on the queue's
+    /// rows, and moves on once it is not.
+    #[test]
+    fn an_answered_row_is_let_go_once_the_pointer_leaves_the_rows() {
+        let held = HeldPlace {
+            key: SessionKey::Surface(1),
+            section: Section::NeedsYou,
+            index: 0,
+        };
+        let running = fact(1, 0, FactState::Running, 0);
+        assert!(hold_still_needed(&held, Some(&running), true));
+        assert!(!hold_still_needed(&held, Some(&running), false));
+        let waiting = fact(1, 0, FactState::Waiting, 0);
+        assert!(hold_still_needed(&held, Some(&waiting), false));
+    }
+
+    /// The session you are typing into, selected while it was idle, moves to
+    /// Working when its turn starts.
+    #[test]
+    fn a_row_held_in_idle_goes_to_working_when_its_session_works() {
+        let facts = [
+            fact(1, 0, FactState::Running, 0),
+            fact(2, 0, FactState::Idle, MIN),
+        ];
+        let held = HeldPlace {
+            key: SessionKey::Surface(1),
+            section: Section::Idle,
+            index: 1,
+        };
+        let queue = overview_queue(
+            &facts,
+            &projects(),
+            OverviewFilter::All,
+            Some(held.key),
+            Some(held),
+        );
+        assert_eq!(entry_keys(&queue.working), [1]);
+        assert_eq!(entry_keys(&queue.idle), [2]);
     }
 
     /// The opener's name is a name too: a private row does not show it.

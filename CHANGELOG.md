@@ -6,6 +6,37 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`New project` in the Overview's rail,** under General, with its chord
+  (`⌘⇧O`). Only the chord reached a new project from the Overview.
+
+### Changed
+
+- **Session names show in the Overview whatever the project's group keeps
+  private.** Every row of such a group read "a session in personal", and
+  the groups are no longer shown anywhere to turn it off. `Keep names
+  private` still keeps names out of notifications.
+- **A name with nothing beside it takes its row** instead of being cut at
+  the width of the names column.
+
+### Removed
+
+- **The `Overview` row at the top of the rail.** With the Overview always
+  open it could only do what the filter's `×` or `All projects` does.
+
+### Fixed
+
+- **Resting the pointer on a row with nothing on its screen no longer
+  nudges the list.** An empty block, with its padding, opened under it.
+- **A session answered in its terminal leaves Needs you.** The selected
+  row was held in Needs you, saying "Answered", until another row was
+  selected. It is now held only while the pointer is on the queue's rows,
+  where its leaving could put another row under a click.
+- **A session selected while idle moves to Working when it starts a
+  turn.** It was held in Idle where it was selected, at the bottom, looking
+  idle while it ran.
+
 ## [0.6.1] - 2026-12-17
 
 ### Changed
