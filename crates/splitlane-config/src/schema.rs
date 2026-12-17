@@ -2038,6 +2038,12 @@ pub struct AgentSurface {
     /// before the field existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub idle_since: Option<i64>,
+    /// When the session was last on screen in an Overview column, in Unix
+    /// seconds. Idle sessions are listed by the later of this and
+    /// `idle_since`, so one looked at without a new turn still counts as
+    /// used. Absent when it has never been shown, or for an older file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown_at: Option<i64>,
 }
 
 /// Which session opened another.
@@ -2316,6 +2322,7 @@ pub mod legacy_v1 {
                 host_session: None,
                 transcript_cwd: None,
                 idle_since: None,
+                shown_at: None,
             }),
         }
     }

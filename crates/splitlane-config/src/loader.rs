@@ -1462,6 +1462,7 @@ mod tests {
                 host_session: None,
                 transcript_cwd: None,
                 idle_since: None,
+                shown_at: None,
             }),
         }
     }
