@@ -191,6 +191,8 @@ impl SplitlaneApp {
             .overflow_x_hidden()
             .overflow_y_scroll()
             .px(tok::space::MD)
+            // The `Overview` row above used to give the list its top margin.
+            .pt(tok::space::SM)
             .pb(tok::space::MD)
             .child(list)
             .into_any_element()
