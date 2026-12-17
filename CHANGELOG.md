@@ -13,15 +13,16 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ### Changed
 
-- **Session names show in the Overview whatever the project's group keeps
-  private.** Every row of such a group read "a session in personal", and
-  the groups are no longer shown anywhere to turn it off. `Keep names
-  private` still keeps names out of notifications.
 - **A name with nothing beside it takes its row** instead of being cut at
   the width of the names column.
 
 ### Removed
 
+- **Project groups.** Nothing has shown them since the Overview became the
+  only mode, so they could not be folded, renamed or unmarked, yet a marked
+  group still hid its sessions' names. The Overview's filter no longer lists
+  groups, and notifications name sessions whatever a group once kept
+  private. The session file keeps them, for going back to an older version.
 - **The `Overview` row at the top of the rail.** With the Overview always
   open it could only do what the filter's `×` or `All projects` does.
 

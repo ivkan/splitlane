@@ -275,6 +275,15 @@ session schema version is **not** raised for this: the loader refuses a version
 it does not know, so a bump would make every earlier build treat a session with
 groups as corrupt, while additive keys are read past.
 
+**Groups are gone from the screen (0.6.2).** With the Overview the only
+mode, the rail that drew groups is not drawn, so nothing showed a group or let
+anyone fold, rename or unmark one. What was left still acted: a group filter in
+the Overview's menu, and `Keep names private` turning every row of a marked
+group into "a session in ‹group›" - in the place sessions are worked in - and
+the same in notifications, with no switch anywhere to undo it. Both stopped
+reading groups. The session file still carries them, so going back to an older
+version loses nothing. The rest of this section describes how groups worked.
+
 **Folding is only visual.** Folding a group hides its rows and nothing else:
 the Overview and notifications do not read it. If folding also hid names, a working
 group would have to be kept open just to keep its names in notifications, and
