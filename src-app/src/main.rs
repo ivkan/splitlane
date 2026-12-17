@@ -2153,7 +2153,16 @@ impl Render for SplitlaneApp {
             }
         }
         if std::mem::take(&mut self.pending_waiting_chip) {
-            self.toggle_overview(window, cx);
+            // The chip counts sessions waiting for you, and a click on it
+            // goes to them: the one waiting longest opens in a column with
+            // the keyboard in its terminal, and the next click the next one,
+            // as `⌥⇥` does. With the Overview always open, bringing its queue
+            // forward - all the chip did - showed nothing new.
+            if self.waiting_stops(cx).is_empty() {
+                self.toggle_overview(window, cx);
+            } else {
+                self.handle_jump_next_waiting(&crate::JumpNextWaiting, window, cx);
+            }
         }
         let main_content = if self.settings_section.is_some() {
             // The application layer takes precedence over whatever surface is

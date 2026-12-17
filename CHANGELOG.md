@@ -17,6 +17,15 @@ Notable changes to Splitlane are recorded here. The format follows
   while a project or a group is chosen; the label still opens the menu.
 - **A project with only idle sessions opens `Idle · N`** when it is picked,
   rather than showing a folded count and nothing else.
+- **A click on a session that needs you puts the keyboard in its terminal,**
+  where its question takes the arrows and the digits, as a double click
+  does. Other rows are still selected by a click and walked with the
+  arrows.
+- **A click on the title bar's waiting chip goes to the waiting sessions:**
+  the one waiting longest opens in a column with the keyboard in its
+  terminal, and the next click goes to the next one, as `⌥⇥` does. It only
+  brought the Overview's queue forward, which with the Overview always open
+  showed nothing new.
 
 ### Fixed
 
@@ -24,6 +33,10 @@ Notable changes to Splitlane are recorded here. The format follows
   queue.** The row was held where it was selected, inside a folded
   `Idle · N`, so the session you were typing into left the queue while it
   ran.
+- **Arrows typed into a session in the Overview no longer move the queue.**
+  The queue's keys reached it after the terminal had sent them on, so an
+  arrow meant for an agent's question also selected another row and
+  swapped the session under the answer.
 
 ## [0.6.0] - 2026-12-16
 
