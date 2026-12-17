@@ -1037,6 +1037,14 @@ impl SplitlaneApp {
 
     /// The last lines read for this row, when it is the one that shows them.
     fn overview_peek_of(&self, key: SessionKey) -> Option<Vec<SharedString>> {
+        self.overview_peek_lines(key)
+            // Nothing to show is no block at all: an empty one still has its
+            // padding, and every row the pointer rested on nudged the list.
+            .filter(|lines| lines.iter().any(|line| !line.trim().is_empty()))
+    }
+
+    /// The lines read for the row the pointer rests on, blank or not.
+    fn overview_peek_lines(&self, key: SessionKey) -> Option<Vec<SharedString>> {
         self.overview
             .as_ref()
             .and_then(|state| state.peek.as_ref())
@@ -2455,9 +2463,15 @@ impl SplitlaneApp {
             .text
             .clone()
             .filter(|text| row.state == FactState::Waiting && text != "waiting for input");
-        let peek = self
-            .overview_peek_of(key)
-            .map(|lines| peek_block(question, lines, ui));
+        // A waiting session's question opens under it even when its screen
+        // has nothing else to show.
+        let peek = match (self.overview_peek_of(key), question) {
+            (Some(lines), question) => Some(peek_block(question, lines, ui)),
+            (None, Some(question)) if self.overview_peek_lines(key).is_some() => {
+                Some(peek_block(Some(question), Vec::new(), ui))
+            }
+            (None, _) => None,
+        };
         div()
             .id(key_id("overview-row-box", key))
             .flex()

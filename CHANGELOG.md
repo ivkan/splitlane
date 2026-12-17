@@ -27,6 +27,8 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ### Fixed
 
+- **Resting the pointer on a row with nothing on its screen no longer
+  nudges the list.** An empty block, with its padding, opened under it.
 - **A session answered in its terminal leaves Needs you.** The selected
   row was held in Needs you, saying "Answered", until another row was
   selected. It is now held only while the pointer is on the queue's rows,
