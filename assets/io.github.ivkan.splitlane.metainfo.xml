@@ -63,6 +63,14 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.6.2" date="2026-12-17">
+      <description>
+        <p>A session answered or put to work leaves Needs you and Idle for
+        where it now stands, and session names show in full in the Overview.
+        The rail drops its Overview row and gains New project. Project groups
+        are no longer used, and notifications name every session.</p>
+      </description>
+    </release>
     <release version="0.6.1" date="2026-12-17">
       <description>
         <p>Keys typed into a session in the Overview stay in it: an arrow

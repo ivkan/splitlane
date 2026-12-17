@@ -6,6 +6,8 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-17
+
 ### Added
 
 - **`New project` in the Overview's rail,** under General, with its chord
@@ -28,8 +30,6 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ### Fixed
 
-- **Resting the pointer on a row with nothing on its screen no longer
-  nudges the list.** An empty block, with its padding, opened under it.
 - **A session answered in its terminal leaves Needs you.** The selected
   row was held in Needs you, saying "Answered", until another row was
   selected. It is now held only while the pointer is on the queue's rows,
@@ -37,6 +37,8 @@ Notable changes to Splitlane are recorded here. The format follows
 - **A session selected while idle moves to Working when it starts a
   turn.** It was held in Idle where it was selected, at the bottom, looking
   idle while it ran.
+- **Resting the pointer on a row with nothing on its screen no longer
+  nudges the list.** An empty block, with its padding, opened under it.
 
 ## [0.6.1] - 2026-12-17
 
