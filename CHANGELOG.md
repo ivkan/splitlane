@@ -6,6 +6,8 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-17
+
 ### Changed
 
 - **A row's last lines open over the list, not inside it.** Resting the
