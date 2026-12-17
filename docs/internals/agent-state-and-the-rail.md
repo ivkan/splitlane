@@ -1896,12 +1896,25 @@ coordinator names it, not the sessions under it.
 
 **Hovering a row glances at it without selecting it.** Selecting reads a
 finished result and moves the right side, so a look that should change
-neither is the row's last lines drawn under it while the pointer is on it:
-the last three lines of its screen with something on them, verbatim, in the
-terminal's font and with no frame, so they read as the session's output and
-not as one more control. A waiting row shows its whole question and the
-choices its menu ends with instead. The selected row of Needs you has its
-buttons there instead.
+neither is the row's last lines shown while the pointer rests on it: the
+last three lines of its screen with something on them, verbatim, in the
+terminal's font, so they read as the session's output and not as one more
+control. A waiting row shows its whole question and the choices its menu
+ends with instead. The selected row of Needs you has its buttons there
+instead.
+
+The lines float in a card under the row, over the rows that follow. Drawn
+inside the list they pushed every row below down: the list jumped each time
+the pointer stopped, and the row that slid under the pointer opened its own
+lines next. The card leaves out the input box an agent such as Claude Code
+draws at the bottom of its screen - everything from the upper of its two
+rules down, the prompt and the model, context and mode lines under it -
+because those lines are the same on every session and told the glance
+nothing. Only that shape is cut: two rules of plain horizontal strokes, at
+most a few lines apart, in the screen's last ten lines. A lone rule, rules
+further apart, or a separator that crosses columns may be the session's
+own output - a table under a header, a framed block - and hiding the
+latest output is worse than showing the box.
 
 The lines open once the pointer has rested on a row for about half a second,
 and never under the selected row. Both used to open at once: keyboard

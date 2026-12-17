@@ -1012,10 +1012,9 @@ impl SplitlaneApp {
         let selected = state.selected;
         let in_needs_you = |key| queue.needs_you.iter().find(|row| row.key == key);
         // Only a row the pointer rests on, and not the selected one: the
-        // selected session is open on the right, all of it. Opening lines
-        // under a row moves every row below it, so they wait for the pointer
-        // to stop; a pointer passing over on its way to a click, or to start
-        // a drag, would otherwise land on lines that just slid under it.
+        // selected session is open on the right, all of it. The lines wait
+        // for the pointer to stop, so one passing over the list on its way
+        // to a click does not flash a card over every row it crosses.
         let rested = state
             .hovered_at
             .is_some_and(|at| at.elapsed() >= PEEK_DWELL);
@@ -1359,17 +1358,66 @@ impl SplitlaneApp {
 const PEEK_LINES: usize = 3;
 
 /// The last `n` lines with something on them, for a glance at a session
-/// from its row: blank lines tell a glance nothing.
+/// from its row: blank lines tell a glance nothing, and neither does the
+/// agent's own input box and status lines under it.
 fn last_written_lines(text: &str, n: usize) -> Vec<SharedString> {
-    let mut lines: Vec<SharedString> = text
-        .lines()
+    let mut lines: Vec<SharedString> = without_input_chrome(text)
+        .into_iter()
         .rev()
-        .filter(|line| !line.trim().is_empty())
+        .filter(|line| !line.trim().is_empty() && !is_rule(line))
         .take(n)
         .map(|line| SharedString::from(line.trim_end().to_string()))
         .collect();
     lines.reverse();
     lines
+}
+
+/// How far above the screen's last line an agent's input box may start and
+/// still be taken for one: its two rules, the prompt and a few status lines.
+/// A rule higher than this is the session's own output and stays.
+const CHROME_LINES: usize = 10;
+
+/// The most lines between the input box's two rules: a prompt typed over
+/// a few lines. Rules further apart frame something else.
+const PROMPT_LINES: usize = 4;
+
+/// A screen's lines without the input box an agent draws at its bottom.
+/// Claude Code and agents like it frame the prompt between two horizontal
+/// rules and print their model, context and mode under it; to a glance at
+/// the session those lines are the same on every screen. Only that shape
+/// is cut - two rules close together near the bottom, from the upper one
+/// down. A lone rule, or rules far apart, may be the session's own output,
+/// a table's say, and the glance must not hide that, so the screen is then
+/// left as it is.
+fn without_input_chrome(text: &str) -> Vec<&str> {
+    let mut lines: Vec<&str> = text.lines().collect();
+    while lines.last().is_some_and(|line| line.trim().is_empty()) {
+        lines.pop();
+    }
+    let floor = lines.len().saturating_sub(CHROME_LINES);
+    let rules: Vec<usize> = (floor..lines.len())
+        .filter(|&at| is_rule(lines[at]))
+        .collect();
+    if let [.., top, bottom] = rules.as_slice()
+        && (2..=PROMPT_LINES + 1).contains(&(bottom - top))
+    {
+        lines.truncate(*top);
+    }
+    lines
+}
+
+/// A line drawn across the screen: horizontal strokes and nothing else, bar
+/// a box's corner at either end and an ellipsis where the screen read cut it
+/// short. A table's separator crosses its columns (`┼`, `├`) and is not one.
+fn is_rule(line: &str) -> bool {
+    let line = line.trim().trim_end_matches(['\u{2026}', '.']);
+    let corner =
+        |c: char| "\u{256d}\u{256e}\u{256f}\u{2570}\u{250c}\u{2510}\u{2514}\u{2518}".contains(c);
+    let line = line.trim_start_matches(corner).trim_end_matches(corner);
+    line.chars().count() >= 8
+        && line
+            .chars()
+            .all(|c| matches!(c, '\u{2500}' | '\u{2501}' | '\u{2550}'))
 }
 
 /// Keeps which row the pointer is on, for the lines under it.
@@ -1541,9 +1589,9 @@ fn width_probe(into: std::rc::Rc<std::cell::Cell<f32>>) -> impl IntoElement {
     .size_full()
 }
 
-/// A row's last lines, under it: verbatim, in the terminal's font, with no
-/// frame of their own, so they read as the session's output and not as
-/// another control. A waiting row's whole question comes first, wrapped.
+/// A row's last lines: verbatim, in the terminal's font, so they read as
+/// the session's output and not as another control. A waiting row's whole
+/// question comes first, wrapped.
 fn peek_block(
     question: Option<String>,
     lines: Vec<SharedString>,
@@ -1552,9 +1600,8 @@ fn peek_block(
     div()
         .flex()
         .flex_col()
-        .pl(tok::overview::BELOW_INDENT)
-        .pr(tok::space::LG)
-        .pb(tok::space::SM)
+        .px(tok::space::MD)
+        .py(tok::space::SM)
         .when_some(question, |block, question| {
             block.child(
                 div()
@@ -1574,6 +1621,30 @@ fn peek_block(
                 .child(line)
         }))
         .into_any_element()
+}
+
+/// A row's last lines float over the rows below it instead of pushing them
+/// down. Drawn inline, every row the pointer rested on moved the whole list
+/// under the pointer, which then landed on another row and opened that one.
+/// Deferred, so it paints over the rows that follow and is not clipped by
+/// the list's scroll area; it needs a `relative()` row box to hang from.
+fn peek_popover(block: AnyElement, ui: crate::theme::UiColors) -> AnyElement {
+    gpui::deferred(
+        div()
+            .occlude()
+            .absolute()
+            .top(gpui::relative(1.))
+            .left(tok::overview::BELOW_INDENT)
+            .right(tok::space::LG)
+            .bg(ui.overlay)
+            .border_1()
+            .border_color(ui.border)
+            .rounded(tok::radius::MENU)
+            .shadow(crate::ui_primitives::menu_shadow(ui))
+            .child(block),
+    )
+    .with_priority(4)
+    .into_any_element()
 }
 
 /// What goes under a row: for a waiting session, the choices its question
@@ -2462,10 +2533,11 @@ impl SplitlaneApp {
             .when(is_selected && in_block, |row| {
                 row.border_1().border_color(ui.border)
             })
+            .relative()
             .on_hover(overview_hover(key, cx))
             .child(line)
             .children(below)
-            .children(peek)
+            .children(peek.map(|block| peek_popover(block, ui)))
             .into_any_element()
     }
 
@@ -2675,9 +2747,10 @@ impl SplitlaneApp {
             .flex()
             .flex_col()
             .rounded(tok::radius::PANEL_INNER)
+            .relative()
             .on_hover(overview_hover(key, cx))
             .child(line)
-            .children(peek)
+            .children(peek.map(|block| peek_popover(block, ui)))
             .into_any_element()
     }
 
@@ -2782,9 +2855,10 @@ impl SplitlaneApp {
             .flex()
             .flex_col()
             .rounded(tok::radius::PANEL_INNER)
+            .relative()
             .on_hover(overview_hover(key, cx))
             .child(line)
-            .children(peek)
+            .children(peek.map(|block| peek_popover(block, ui)))
             .into_any_element()
     }
 
@@ -3352,6 +3426,49 @@ mod tests {
         let lines: Vec<&str> = lines.iter().map(|line| line.as_ref()).collect();
         assert_eq!(lines, ["b", "c"]);
         assert!(last_written_lines("\n \n", 3).is_empty());
+    }
+
+    #[test]
+    fn a_glance_leaves_out_the_agents_input_box_and_status_lines() {
+        let rule = "\u{2500}".repeat(40);
+        let screen = format!(
+            "\u{23fa} Done: the tests pass.\n\n{rule}\n> \n{rule}\u{2026}\n  Opus 5.5 \u{2502} splitlane \u{2591}\u{2591} 0%\n  \u{23f5}\u{23f5} auto mode on (shift+tab to cycle)\n"
+        );
+        let lines = last_written_lines(&screen, 3);
+        let lines: Vec<&str> = lines.iter().map(|line| line.as_ref()).collect();
+        assert_eq!(lines, ["\u{23fa} Done: the tests pass."]);
+    }
+
+    #[test]
+    fn a_rule_far_above_the_bottom_is_output_and_stays() {
+        let rule = "\u{2500}".repeat(20);
+        let mut screen = format!("name  size\n{rule}\n");
+        for at in 0..12 {
+            screen.push_str(&format!("row {at}\n"));
+        }
+        let lines = last_written_lines(&screen, 2);
+        let lines: Vec<&str> = lines.iter().map(|line| line.as_ref()).collect();
+        assert_eq!(lines, ["row 10", "row 11"]);
+        assert!(!is_rule("a \u{2500}\u{2500} b"));
+        assert!(!is_rule("\u{2500}\u{2500}"));
+    }
+
+    #[test]
+    fn a_table_at_the_bottom_is_output_and_stays() {
+        let rule = "\u{2500}".repeat(20);
+        let cross = format!("\u{251c}{rule}\u{253c}{rule}\u{2524}");
+        // A lone rule under a header, then the rows.
+        let screen = format!("name  size\n{rule}\na     1\nb     2\n");
+        let lines = last_written_lines(&screen, 3);
+        let lines: Vec<&str> = lines.iter().map(|line| line.as_ref()).collect();
+        assert_eq!(lines, ["name  size", "a     1", "b     2"]);
+        assert!(
+            !is_rule(&cross),
+            "a separator crossing columns is not a rule"
+        );
+        // Rules far apart frame a block of output, not a prompt.
+        let screen = format!("{rule}\n1\n2\n3\n4\n5\n6\n{rule}\n");
+        assert_eq!(last_written_lines(&screen, 2).len(), 2);
     }
 
     #[test]
