@@ -2050,12 +2050,42 @@ impl SplitlaneApp {
             .cursor_pointer()
             .hover(|style| style.bg(ui.subtle))
             .child(label)
-            .child(
-                gpui::svg()
-                    .size(tok::mono::LABEL)
-                    .path("icons/chevron-down.svg")
-                    .text_color(ui.text_secondary),
-            )
+            .map(|button| {
+                if filter == ChosenFilter::All {
+                    return button.child(
+                        gpui::svg()
+                            .size(tok::mono::LABEL)
+                            .path("icons/chevron-down.svg")
+                            .text_color(ui.text_secondary),
+                    );
+                }
+                // A filter set is one click from gone: `×` shows every
+                // project again, the label still opens the menu.
+                button.child(
+                    div()
+                        .id("overview-filter-clear")
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(tok::radius::SMALL)
+                        .cursor_pointer()
+                        .hover(|style| style.bg(ui.subtle))
+                        .tooltip(crate::ui_primitives::text_tooltip("Show all projects"))
+                        .child(
+                            gpui::svg()
+                                .size(tok::mono::LABEL)
+                                .path("icons/close.svg")
+                                .text_color(ui.text_secondary),
+                        )
+                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                            cx.stop_propagation();
+                        })
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.set_overview_filter(ChosenFilter::All, cx);
+                        })),
+                )
+            })
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 if let Some(state) = this.overview.as_mut() {
                     state.filter_open = !state.filter_open;

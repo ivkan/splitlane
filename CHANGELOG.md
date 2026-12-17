@@ -13,6 +13,8 @@ Notable changes to Splitlane are recorded here. The format follows
   is quiet; `Overview` is highlighted while every project is shown, and a
   click on it shows every project again. It did nothing before, the
   Overview being always open.
+- **`×` on the Overview's filter** shows every project again in one click,
+  while a project or a group is chosen; the label still opens the menu.
 - **A project with only idle sessions opens `Idle · N`** when it is picked,
   rather than showing a folded count and nothing else.
 
