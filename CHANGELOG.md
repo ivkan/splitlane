@@ -6,6 +6,25 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The rail marks what the queue shows.** The project the Overview is
+  filtered to is highlighted in the rail, and kept in sight there while it
+  is quiet; `Overview` is highlighted while every project is shown, and a
+  click on it shows every project again. It did nothing before, the
+  Overview being always open.
+- **`×` on the Overview's filter** shows every project again in one click,
+  while a project or a group is chosen; the label still opens the menu.
+- **A project with only idle sessions opens `Idle · N`** when it is picked,
+  rather than showing a folded count and nothing else.
+
+### Fixed
+
+- **A session selected while idle and then put to work stays in the
+  queue.** The row was held where it was selected, inside a folded
+  `Idle · N`, so the session you were typing into left the queue while it
+  ran.
+
 ## [0.6.0] - 2026-12-16
 
 ### Added

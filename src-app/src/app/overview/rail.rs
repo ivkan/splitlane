@@ -1,11 +1,12 @@
 //! The rail beside the Overview.
 //!
-//! The `Overview` row stands first in the rail whatever is selected, with the
-//! chord that opens it. While the Overview is open the rail thins to the
-//! projects with something going on - a session at work, waiting, failed or
-//! with a result nobody has read - each with one dot for the most pressing of
-//! them. The quiet ones fold behind a count; a click on any project leaves
-//! the Overview for its panes.
+//! The `Overview` row stands first in the rail, with the chord that brings
+//! the keyboard to the queue; a click on it shows every project's sessions.
+//! The rail thins to the projects with something going on - a session at
+//! work, waiting, failed or with a result nobody has read - each with one dot
+//! for the most pressing of them. The quiet ones fold behind a count. A click
+//! on a project shows its sessions in the queue, and the rail marks it, as it
+//! marks `Overview` while no project is picked.
 
 use gpui::{
     AnyElement, ClickEvent, Context, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -51,7 +52,9 @@ impl SplitlaneApp {
         ui: crate::theme::UiColors,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let selected = self.overview_open();
+        // The Overview is always open; what the row says is whether the queue
+        // shows every project, the way a project's row says it shows that one.
+        let selected = self.overview_open() && self.overview_filtered_project().is_none();
         let resting = if selected {
             crate::app::constants::sidebar_tab_active_background()
         } else {
@@ -97,9 +100,13 @@ impl SplitlaneApp {
                         style.bg(lerp_color(resting, ui.subtle, delta));
                     })
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        if !this.overview_open() {
-                            this.open_overview(window, cx);
+                        if this.overview_open() {
+                            this.set_overview_filter(
+                                crate::app::overview::view::ChosenFilter::All,
+                                cx,
+                            );
                         }
+                        this.toggle_overview(window, cx);
                     })),
             )
             .into_any_element()
@@ -125,9 +132,12 @@ impl SplitlaneApp {
         // for a session without a project.
         let general = self.general_idx();
         order.retain(|&ws_idx| Some(ws_idx) != general);
+        // The project the queue is filtered to stays in sight while it is
+        // quiet, so the rail can say which one is showing.
+        let picked = self.overview_filtered_project();
         let quiet = order
             .iter()
-            .filter(|&&ws_idx| pulses[ws_idx].is_none())
+            .filter(|&&ws_idx| pulses[ws_idx].is_none() && Some(ws_idx) != picked)
             .count();
 
         let mut list = div()
@@ -139,7 +149,12 @@ impl SplitlaneApp {
         let eyebrow = if all {
             Some("PROJECTS")
         } else {
-            (order.len() > quiet).then_some("ACTIVE")
+            // A quiet project kept in sight because it is picked is not
+            // active, and must not raise the heading alone.
+            order
+                .iter()
+                .any(|&ws_idx| pulses[ws_idx].is_some())
+                .then_some("ACTIVE")
         };
         if let Some(eyebrow) = eyebrow {
             list = list.child(
@@ -155,7 +170,7 @@ impl SplitlaneApp {
         }
         for &ws_idx in &order {
             let pulse = pulses[ws_idx];
-            if pulse.is_none() && !all {
+            if pulse.is_none() && !all && Some(ws_idx) != picked {
                 continue;
             }
             list = list.child(self.overview_rail_project(ws_idx, pulse, false, ui, cx));
@@ -226,6 +241,12 @@ impl SplitlaneApp {
             None => DotFill::Solid(ui.faint.opacity(0.5)),
         };
         let project_id = ws.id;
+        let selected = self.overview_filtered_project() == Some(ws_idx);
+        let resting = if selected {
+            crate::app::constants::sidebar_tab_active_background()
+        } else {
+            ui.subtle.opacity(0.0)
+        };
         div()
             .id(SharedString::from(format!(
                 "rail-overview-project-{project_id}"
@@ -236,8 +257,11 @@ impl SplitlaneApp {
             .h(tok::row::PROJECT)
             .px(tok::space::LG)
             .rounded(tok::radius::SMALL)
+            .bg(resting)
             .text_size(tok::text::ROW)
-            .text_color(if pulse.is_some() {
+            .text_color(if selected {
+                ui.text
+            } else if pulse.is_some() {
                 ui.text_secondary
             } else {
                 ui.text_tertiary
@@ -284,7 +308,9 @@ impl SplitlaneApp {
                 ))
             })
             .cursor_pointer()
-            .hover(|style| style.bg(ui.subtle))
+            .animated_hover(move |style, delta| {
+                style.bg(lerp_color(resting, ui.subtle, delta));
+            })
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.select_workspace(ws_idx, window, cx);
             }))

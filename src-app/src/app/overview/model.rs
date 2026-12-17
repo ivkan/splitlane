@@ -539,6 +539,16 @@ fn group_of(
 /// held is the place that was selected, not the first place the key turns
 /// up. And a group is never taken apart to hold its lead: the lead's row is
 /// copied, the group stays where it is.
+/// The place a selected row is held in, while that place can be seen.
+///
+/// A row is held where it was selected so that it does not jump under the
+/// pointer. Held in a folded `Idle · N` it is not on screen at all: a session
+/// selected while idle, then put to work - the one you are typing into - left
+/// the queue while it ran. Let go, it stands with its state.
+pub(crate) fn shown_hold(held: Option<HeldPlace>, idle_open: bool) -> Option<HeldPlace> {
+    held.filter(|held| idle_open || held.section != Section::Idle)
+}
+
 fn hold_in_place(queue: &mut OverviewQueue, held: HeldPlace) {
     // Folded into a group since it was selected: its place in Working or
     // Idle is the bracket now, and a row beside the group would draw it twice.
@@ -711,6 +721,23 @@ pub(crate) fn span_label(secs: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_row_held_in_a_folded_idle_is_let_go() {
+        let held = HeldPlace {
+            key: SessionKey::Surface(1),
+            section: Section::Idle,
+            index: 0,
+        };
+        assert_eq!(shown_hold(Some(held), false), None);
+        assert_eq!(shown_hold(Some(held), true), Some(held));
+        let working = HeldPlace {
+            section: Section::Working,
+            ..held
+        };
+        assert_eq!(shown_hold(Some(working), false), Some(working));
+    }
+
     use super::*;
 
     const MIN: u64 = 60;
