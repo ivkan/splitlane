@@ -125,7 +125,6 @@ pub(crate) struct ProjectFact {
 /// A project group as the queue needs it.
 #[derive(Debug, Clone)]
 pub(crate) struct GroupFact {
-    pub(crate) id: u64,
     pub(crate) name: String,
     /// `Keep names private`.
     pub(crate) private: bool,
@@ -136,7 +135,6 @@ pub(crate) struct GroupFact {
 pub(crate) enum OverviewFilter {
     #[default]
     All,
-    Group(u64),
     Project(usize),
 }
 
@@ -296,7 +294,7 @@ pub(crate) fn overview_queue(
 
     let shown: Vec<&SessionFact> = facts
         .iter()
-        .filter(|fact| passes(filter, fact.ws_idx, project_of.get(&fact.ws_idx).copied()))
+        .filter(|fact| passes(filter, fact.ws_idx))
         .collect();
 
     // Who leads a group. Like the rail, one level only: a session that was
@@ -479,13 +477,10 @@ fn surface_id(key: SessionKey) -> Option<u64> {
     }
 }
 
-fn passes(filter: OverviewFilter, ws_idx: usize, project: Option<&ProjectFact>) -> bool {
+fn passes(filter: OverviewFilter, ws_idx: usize) -> bool {
     match filter {
         OverviewFilter::All => true,
         OverviewFilter::Project(wanted) => ws_idx == wanted,
-        OverviewFilter::Group(id) => {
-            project.is_some_and(|p| p.group.as_ref().is_some_and(|g| g.id == id))
-        }
     }
 }
 
@@ -836,7 +831,6 @@ mod tests {
                 ws_idx: 0,
                 rail_rank: 0,
                 group: Some(GroupFact {
-                    id: 7,
                     name: "Work".into(),
                     private: false,
                 }),
@@ -845,7 +839,6 @@ mod tests {
                 ws_idx: 1,
                 rail_rank: 1,
                 group: Some(GroupFact {
-                    id: 8,
                     name: "Personal".into(),
                     private: true,
                 }),
@@ -1162,13 +1155,11 @@ mod tests {
             fact(2, 1, FactState::Waiting, MIN),
             fact(3, 2, FactState::Failed, MIN),
         ];
-        let by_group = overview_queue(&facts, &projects(), OverviewFilter::Group(7), None, None);
-        assert_eq!(keys(&by_group.needs_you), [1]);
-        assert_eq!(by_group.counts.needs_you, 1);
-        assert_eq!(by_group.needs_you_total, 3);
         let by_project =
             overview_queue(&facts, &projects(), OverviewFilter::Project(2), None, None);
         assert_eq!(keys(&by_project.needs_you), [3]);
+        assert_eq!(by_project.counts.needs_you, 1);
+        assert_eq!(by_project.needs_you_total, 3);
     }
 
     /// After "No", the turn ends and the person types. The row stays where

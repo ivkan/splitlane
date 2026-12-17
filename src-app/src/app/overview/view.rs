@@ -115,7 +115,6 @@ struct Peek {
 pub(crate) enum ChosenFilter {
     #[default]
     All,
-    Group(u64),
     Project(u64),
 }
 
@@ -388,7 +387,6 @@ impl SplitlaneApp {
     fn resolve_filter(&self, chosen: ChosenFilter) -> OverviewFilter {
         match chosen {
             ChosenFilter::All => OverviewFilter::All,
-            ChosenFilter::Group(id) => OverviewFilter::Group(id),
             ChosenFilter::Project(id) => self
                 .workspaces
                 .iter()
@@ -2078,9 +2076,6 @@ impl SplitlaneApp {
             });
         let label = match self.resolve_filter(filter) {
             OverviewFilter::All => "All projects".to_string(),
-            OverviewFilter::Group(id) => self
-                .project_group(id)
-                .map_or_else(|| "All projects".to_string(), |group| group.name.clone()),
             OverviewFilter::Project(ws_idx) => self
                 .workspaces
                 .get(ws_idx)
@@ -2295,22 +2290,8 @@ impl SplitlaneApp {
                 None,
                 cx,
             ));
-        if !self.project_groups.is_empty() {
-            menu = menu.child(eyebrow("GROUPS"));
-            for group in &self.project_groups {
-                // Names show in the Overview whatever the group keeps
-                // private, so the menu has nothing to warn of.
-                let trail: Option<AnyElement> = None;
-                menu = menu.child(item(
-                    format!("overview-filter-group-{}", group.id).into(),
-                    ChosenFilter::Group(group.id),
-                    None,
-                    group.name.clone(),
-                    trail,
-                    cx,
-                ));
-            }
-        }
+        // No GROUPS: project groups are no longer shown or managed anywhere,
+        // and a filter by one could not be told apart from its projects.
         if !self.workspaces.is_empty() {
             menu = menu.child(eyebrow("PROJECTS"));
             let positions = self.rail_project_positions();

@@ -497,8 +497,13 @@ impl SplitlaneApp {
     }
 
     /// The private group project `ws_idx` is in, if it is in one.
-    pub(crate) fn private_group_of(&self, ws_idx: usize) -> Option<&ProjectGroup> {
-        self.group_of_project(ws_idx).filter(|group| group.private)
+    ///
+    /// None, whatever the session file says: groups are no longer shown or
+    /// managed anywhere, so `Keep names private` could not be seen or turned
+    /// off, and notifications from a group someone once marked kept hiding
+    /// names with nothing to say why.
+    pub(crate) fn private_group_of(&self, _ws_idx: usize) -> Option<&ProjectGroup> {
+        None
     }
 
     /// Who a notification about container `ws_id` names: `name`, unless the

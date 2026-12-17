@@ -37,7 +37,6 @@ impl SplitlaneApp {
                     .group
                     .and_then(|id| self.project_group(id))
                     .map(|group| GroupFact {
-                        id: group.id,
                         name: group.name.clone(),
                         // `Keep names private` keeps names out of
                         // notifications, which show on a locked screen. The
