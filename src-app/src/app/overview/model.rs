@@ -555,6 +555,34 @@ pub(crate) fn quiet_for(fact: &SessionFact) -> Option<u64> {
     }
 }
 
+/// The section a session stands in by its own state, before any hold.
+pub(crate) fn natural_section(fact: &SessionFact) -> Section {
+    if fact.state.needs_a_person() {
+        Section::NeedsYou
+    } else if fact.unread_secs.is_some() && !fact.at_work() {
+        Section::Finished
+    } else if fact.at_work() {
+        Section::Working
+    } else {
+        Section::Idle
+    }
+}
+
+/// Whether a selected row is still held where it was selected.
+///
+/// The hold is there so a row does not leave from under the pointer - an
+/// answer given from its row would otherwise slide the next row under the
+/// click. With the pointer on no row there is nothing to slide under, and a
+/// session answered in its terminal kept saying "Answered" in Needs you while
+/// it ran. So a row whose state has left its section is let go then.
+pub(crate) fn hold_still_needed(
+    held: &HeldPlace,
+    fact: Option<&SessionFact>,
+    pointer_on_a_row: bool,
+) -> bool {
+    pointer_on_a_row || fact.is_some_and(|fact| natural_section(fact) == held.section)
+}
+
 /// The place a selected row is held in, while that place can be seen.
 ///
 /// A row is held where it was selected so that it does not jump under the
@@ -1295,6 +1323,22 @@ mod tests {
         assert_eq!(entry_keys(&queue.working), [1]);
         assert!(matches!(queue.working[0], Entry::Group(_)));
         assert_eq!(entry_keys(&queue.idle), [3], "no copy left in Idle");
+    }
+
+    /// An answered row stays in Needs you while the pointer is on the queue's
+    /// rows, and moves on once it is not.
+    #[test]
+    fn an_answered_row_is_let_go_once_the_pointer_leaves_the_rows() {
+        let held = HeldPlace {
+            key: SessionKey::Surface(1),
+            section: Section::NeedsYou,
+            index: 0,
+        };
+        let running = fact(1, 0, FactState::Running, 0);
+        assert!(hold_still_needed(&held, Some(&running), true));
+        assert!(!hold_still_needed(&held, Some(&running), false));
+        let waiting = fact(1, 0, FactState::Waiting, 0);
+        assert!(hold_still_needed(&held, Some(&waiting), false));
     }
 
     /// The session you are typing into, selected while it was idle, moves to

@@ -355,11 +355,14 @@ impl SplitlaneApp {
             .overview
             .as_ref()
             .map(|state| {
-                (
-                    state.filter,
-                    state.selected,
-                    model::shown_hold(state.held, state.idle_open),
-                )
+                let held = model::shown_hold(state.held, state.idle_open).filter(|held| {
+                    model::hold_still_needed(
+                        held,
+                        facts.iter().find(|fact| fact.key == held.key),
+                        state.hovered.is_some(),
+                    )
+                });
+                (state.filter, state.selected, held)
             })
             .unwrap_or((ChosenFilter::All, None, None));
         model::overview_queue(
@@ -1226,9 +1229,9 @@ impl SplitlaneApp {
         if !matches!(row.state, FactState::Waiting | FactState::Failed) {
             // Held in place after its state moved on: say why it is still here.
             let why = if matches!(row.state, FactState::Starting | FactState::Running) {
-                "Answered. The row moves on when you select another."
+                "Answered. The row moves on once the pointer leaves the list."
             } else {
-                "Turn ended. The row moves on when you select another."
+                "Turn ended. The row moves on once the pointer leaves the list."
             };
             return Some(
                 area()

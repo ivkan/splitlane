@@ -27,6 +27,10 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ### Fixed
 
+- **A session answered in its terminal leaves Needs you.** The selected
+  row was held in Needs you, saying "Answered", until another row was
+  selected. It is now held only while the pointer is on the queue's rows,
+  where its leaving could put another row under a click.
 - **A session selected while idle moves to Working when it starts a
   turn.** It was held in Idle where it was selected, at the bottom, looking
   idle while it ran.
