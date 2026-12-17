@@ -6,6 +6,8 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-17
+
 ### Changed
 
 - **Idle lists the session you used last first,** counting a session
@@ -32,6 +34,10 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ### Fixed
 
+- **Arrows typed into a session in the Overview no longer move the queue.**
+  The queue's keys reached it after the terminal had sent them on, so an
+  arrow meant for an agent's question also selected another row and
+  swapped the session under the answer.
 - **A coordinator held where it was selected no longer shows twice.**
   Selected while its sessions were quiet, it stayed in Idle when they went
   to work, and its row was copied there while its group stood in Working.
@@ -40,10 +46,6 @@ Notable changes to Splitlane are recorded here. The format follows
   queue.** The row was held where it was selected, inside a folded
   `Idle · N`, so the session you were typing into left the queue while it
   ran.
-- **Arrows typed into a session in the Overview no longer move the queue.**
-  The queue's keys reached it after the terminal had sent them on, so an
-  arrow meant for an agent's question also selected another row and
-  swapped the session under the answer.
 
 ## [0.6.0] - 2026-12-16
 

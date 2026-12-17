@@ -63,6 +63,16 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.6.1" date="2026-12-17">
+      <description>
+        <p>Keys typed into a session in the Overview stay in it: an arrow
+        meant for an agent's question no longer switches sessions. A click on
+        a waiting session, or on the title bar's waiting chip, puts the
+        keyboard in its terminal. The rail marks the project the queue shows,
+        Idle lists the sessions used last first, and a working session
+        selected while idle stays in sight.</p>
+      </description>
+    </release>
     <release version="0.6.0" date="2026-12-16">
       <description>
         <p>The Overview is now the only mode: Splitlane opens on it, and a
