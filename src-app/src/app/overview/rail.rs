@@ -149,7 +149,12 @@ impl SplitlaneApp {
         let eyebrow = if all {
             Some("PROJECTS")
         } else {
-            (order.len() > quiet).then_some("ACTIVE")
+            // A quiet project kept in sight because it is picked is not
+            // active, and must not raise the heading alone.
+            order
+                .iter()
+                .any(|&ws_idx| pulses[ws_idx].is_some())
+                .then_some("ACTIVE")
         };
         if let Some(eyebrow) = eyebrow {
             list = list.child(
