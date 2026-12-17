@@ -89,8 +89,9 @@ It takes the whole window beside the rail:
 
 `↑` and `↓` select a session; the selected one stays where it is until you
 select another, even when its state changes. Resting the pointer on a row
-shows the last lines of its screen under it, or a waiting session's whole
-question and its choices, without selecting it. A selected Claude Code session
+shows the last lines of its screen in a card over the list, or a waiting
+session's whole question and its choices, without selecting it or moving
+the rows below. A selected Claude Code session
 waiting on a permission prompt shows its choices as buttons with their
 digits; a click or the digit on the keyboard answers it, as the phone does.
 A choice that stops the agent asking - `don't ask again`, `always allow`,

@@ -6,6 +6,14 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **A row's last lines open over the list, not inside it.** Resting the
+  pointer on a row put its last lines under it and pushed every row below
+  down, so the list jumped. They now float in a card under the row, and
+  leave out the agent's input box and the status lines under it, which
+  read the same on every screen.
+
 ## [0.6.2] - 2026-12-17
 
 ### Added
