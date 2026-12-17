@@ -2287,22 +2287,9 @@ impl SplitlaneApp {
         if !self.project_groups.is_empty() {
             menu = menu.child(eyebrow("GROUPS"));
             for group in &self.project_groups {
-                let trail = group.private.then(|| {
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(tok::space::XS)
-                        .text_size(tok::text::CAPTION)
-                        .text_color(ui.muted)
-                        .child(
-                            gpui::svg()
-                                .size(tok::mono::LABEL)
-                                .path("icons/lock.svg")
-                                .text_color(ui.muted),
-                        )
-                        .child("names private")
-                        .into_any_element()
-                });
+                // Names show in the Overview whatever the group keeps
+                // private, so the menu has nothing to warn of.
+                let trail: Option<AnyElement> = None;
                 menu = menu.child(item(
                     format!("overview-filter-group-{}", group.id).into(),
                     ChosenFilter::Group(group.id),
@@ -2346,6 +2333,7 @@ impl SplitlaneApp {
         // Needs you is a tinted block, and a selected row inside it is a card.
         let in_block = section == Section::NeedsYou;
         let key = row.key;
+        let has_text = row.text.is_some();
         let mark = self
             .workspaces
             .get(row.ws_idx)
@@ -2401,8 +2389,15 @@ impl SplitlaneApp {
             })
             .child(
                 div()
-                    .flex_none()
-                    .w(tok::overview::NAME)
+                    .map(|el| {
+                        // The fixed column only lines up the texts beside
+                        // the names; with none, the name takes the row.
+                        if has_text {
+                            el.flex_none().w(tok::overview::NAME)
+                        } else {
+                            el.flex_1().min_w_0()
+                        }
+                    })
                     .truncate()
                     .text_size(tok::text::BODY)
                     .font_weight(gpui::FontWeight::SEMIBOLD)
@@ -2410,15 +2405,17 @@ impl SplitlaneApp {
                     .child(name),
             )
             .when_some(tag, |el, tag| el.child(small_tag(tag, ui)))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(tok::text::BODY)
-                    .text_color(text_tone)
-                    .children(row.text.clone()),
-            )
+            .when(has_text, |el| {
+                el.child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(tok::text::BODY)
+                        .text_color(text_tone)
+                        .children(row.text.clone()),
+                )
+            })
             .children(self.pane_marker(row.key, ui))
             .when_some(time, |el, time| {
                 el.child(
@@ -2542,6 +2539,9 @@ impl SplitlaneApp {
             RowName::Private { group } => (format!("a session in {group}"), true),
         };
         let summary = group.map(|(group, _, _)| group.summary.label());
+        // With nothing beside it the name takes the row; the fixed column is
+        // there only to line up the texts beside the names.
+        let beside = summary.is_some() || row.text.is_some();
         let lead_waits = group.is_some() && row.state == FactState::Waiting;
         let time = model::time_label(section, row.state, row.secs);
         let resting = if is_selected {
@@ -2596,8 +2596,13 @@ impl SplitlaneApp {
             })
             .child(
                 div()
-                    .flex_none()
-                    .w(tok::overview::NAME)
+                    .map(|el| {
+                        if beside {
+                            el.flex_none().w(tok::overview::NAME)
+                        } else {
+                            el.flex_1().min_w_0()
+                        }
+                    })
                     .truncate()
                     .text_size(tok::text::BODY)
                     .text_color(ui.text_tertiary)
@@ -2605,7 +2610,7 @@ impl SplitlaneApp {
             )
             .child(
                 div()
-                    .flex_1()
+                    .when(beside, |el| el.flex_1())
                     .min_w_0()
                     .flex()
                     .items_center()
@@ -2739,14 +2744,13 @@ impl SplitlaneApp {
             )
             .child(
                 div()
-                    .flex_none()
-                    .w(tok::overview::NAME)
+                    .flex_1()
+                    .min_w_0()
                     .truncate()
                     .text_size(tok::text::ROW)
                     .text_color(ui.text_tertiary)
                     .child(name),
             )
-            .child(div().flex_1())
             .child(shells_beside_idle(row, ui).unwrap_or_else(|| {
                 div()
                     .flex_none()
@@ -2884,10 +2888,9 @@ impl SplitlaneApp {
         let branch = ws.git_branch.clone();
         let is_repo = ws.is_git_repo;
         let ws_idx = fact.ws_idx;
-        let private = ws
-            .group
-            .and_then(|id| self.project_group(id))
-            .is_some_and(|group| group.private);
+        // Names show in the Overview; `Keep names private` is for
+        // notifications. See `overview_facts`.
+        let private = false;
         let thread = match key {
             SessionKey::Surface(id) => self.thread_by_id(id),
             SessionKey::Pane(_) => None,

@@ -574,6 +574,16 @@ fn hold_in_place(queue: &mut OverviewQueue, held: HeldPlace) {
     if in_a_group && matches!(held.section, Section::Working | Section::Idle) {
         return;
     }
+    // Working and Idle say what a session is doing. Held, a row keeps its
+    // place inside its section, so it does not slide under the pointer as
+    // the order changes; it is not kept in a section its state has left. A
+    // session selected while idle and then put to work - the one you are
+    // typing into - stayed in Idle, at the bottom, looking idle.
+    if matches!(held.section, Section::Working | Section::Idle)
+        && position_in(queue, held.section, held.key).is_none()
+    {
+        return;
+    }
     if let Some(at) = position_in(queue, held.section, held.key) {
         let len = section_len(queue, held.section);
         if at == held.index.min(len - 1) {
@@ -1261,10 +1271,10 @@ mod tests {
     }
 
     /// A coordinator selected while its group was quiet, whose sessions then
-    /// went to work, is held in Idle - with its group, not as a copy of its
-    /// row beside the group in Working.
+    /// went to work, stands with its group in Working: a hold does not keep
+    /// a session in a section its state has left, nor copy its row there.
     #[test]
-    fn a_lead_held_in_the_other_of_working_and_idle_brings_its_group() {
+    fn a_lead_held_in_idle_goes_to_work_with_its_group() {
         let facts = [
             fact(1, 0, FactState::Idle, MIN),
             opened_by(fact(2, 0, FactState::Running, MIN), 1),
@@ -1282,9 +1292,33 @@ mod tests {
             Some(held.key),
             Some(held),
         );
-        assert!(queue.working.is_empty(), "no copy left in Working");
-        assert_eq!(entry_keys(&queue.idle), [1, 3]);
-        assert!(matches!(queue.idle[0], Entry::Group(_)));
+        assert_eq!(entry_keys(&queue.working), [1]);
+        assert!(matches!(queue.working[0], Entry::Group(_)));
+        assert_eq!(entry_keys(&queue.idle), [3], "no copy left in Idle");
+    }
+
+    /// The session you are typing into, selected while it was idle, moves to
+    /// Working when its turn starts.
+    #[test]
+    fn a_row_held_in_idle_goes_to_working_when_its_session_works() {
+        let facts = [
+            fact(1, 0, FactState::Running, 0),
+            fact(2, 0, FactState::Idle, MIN),
+        ];
+        let held = HeldPlace {
+            key: SessionKey::Surface(1),
+            section: Section::Idle,
+            index: 1,
+        };
+        let queue = overview_queue(
+            &facts,
+            &projects(),
+            OverviewFilter::All,
+            Some(held.key),
+            Some(held),
+        );
+        assert_eq!(entry_keys(&queue.working), [1]);
+        assert_eq!(entry_keys(&queue.idle), [2]);
     }
 
     /// The opener's name is a name too: a private row does not show it.

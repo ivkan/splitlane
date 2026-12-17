@@ -155,10 +155,10 @@ impl SplitlaneApp {
             .flex()
             .flex_col();
 
-        // The Overview's row stands first, above the search, whatever the
-        // rail is showing. While the Overview is open the rail thins to the
-        // projects with something going on; see `app/overview/rail.rs`.
-        sidebar = sidebar.child(self.render_overview_rail_entry(ui, cx));
+        // While the Overview is open the rail thins to the projects with
+        // something going on; see `app/overview/rail.rs`. It had an
+        // `Overview` row above them, which with the Overview always open
+        // could only say what the filter's `All projects` says.
         if self.overview_open() {
             sidebar = sidebar.child(self.render_overview_rail_list(ui, cx));
             return self.finish_rail(sidebar, ui, window, cx);

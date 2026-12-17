@@ -39,7 +39,12 @@ impl SplitlaneApp {
                     .map(|group| GroupFact {
                         id: group.id,
                         name: group.name.clone(),
-                        private: group.private,
+                        // `Keep names private` keeps names out of
+                        // notifications, which show on a locked screen. The
+                        // Overview is where the sessions are worked in, and a
+                        // queue of rows that all read "a session in ..." could
+                        // not be worked in at all.
+                        private: false,
                     }),
             })
             .collect();
