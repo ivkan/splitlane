@@ -2027,6 +2027,22 @@ impl SplitlaneApp {
                     .min_h_0()
                     .overflow_y_scroll()
                     .track_scroll(&self.overview_scroll)
+                    // A row that changes section under the pointer is drawn
+                    // as a new element, and the old one never hears the
+                    // pointer leave; without this its lines stayed open over
+                    // the list after `×` put a finished row away.
+                    .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                        if *hovered {
+                            return;
+                        }
+                        if let Some(state) = this.overview.as_mut()
+                            && state.hovered.is_some()
+                        {
+                            state.hovered = None;
+                            state.hovered_at = None;
+                            cx.notify();
+                        }
+                    }))
                     .pb(tok::space::SECTION)
                     .child(list),
             );

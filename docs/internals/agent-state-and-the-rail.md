@@ -1757,8 +1757,8 @@ Idle at once, clearing its unread mark with it. Once a session has gone
 to Idle its turn's end is forgotten, so opening it again from Idle - which
 puts it in a column - does not bring it back to Finished under the click.
 The turn's end is recorded where a turn is news to the person - not for
-a shell, not for a turn an opener started - and is not saved: after a restart Finished starts empty
-again, as unread marks do.
+a shell, not for a turn an opener started - and is not saved: after a
+restart Finished starts empty again, as unread marks do.
 
 **The selected row does not move under the hand.** A row must not slide
 from under the pointer, or from under the arrows walking the queue, while
