@@ -113,29 +113,6 @@ fn new_button_id() -> String {
 // ---------------------------------------------------------------------------
 
 impl SplitlaneApp {
-    pub(crate) fn open_custom_buttons_modal(
-        &mut self,
-        workspace_idx: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(ws) = self.workspaces.get(workspace_idx) else {
-            return;
-        };
-        let workspace_id = ws.id;
-        self.workspace_menu_open = None;
-        self.custom_buttons_modal = Some(CustomButtonsModal {
-            workspace_id,
-            view: ModalView::List,
-            list_scroll: gpui::ScrollHandle::new(),
-            list_drag: None,
-            form_scroll: gpui::ScrollHandle::new(),
-            form_drag: None,
-        });
-        self.custom_buttons_modal_focus.focus(window, cx);
-        cx.notify();
-    }
-
     pub(crate) fn close_custom_buttons_modal(&mut self, cx: &mut Context<Self>) {
         self.custom_buttons_modal = None;
         cx.notify();

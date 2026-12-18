@@ -979,9 +979,8 @@ pub(crate) struct AgentsGitState {
 /// god-struct (terminal-only Agents view: rename, context menu, skills
 /// page, search filter, and the per-thread terminal cache).
 struct AgentsViewState {
-    /// Which sidebar row is currently in
-    /// inline-rename mode (mirrors [`Self::renaming_idx`] but for the
-    /// Agents domain). `None` when no rename is active.
+    /// Which row is in inline-rename mode: a project in the rail, a session
+    /// in its column's title. `None` when no rename is active.
     pub(crate) agents_renaming: Option<crate::app::agents_sidebar::AgentsRenameTarget>,
     /// Inline rename input. `Some` only while a rename is in flight;
     /// dropped on commit / cancel. Mirrors the Composer's TextArea
@@ -1070,8 +1069,6 @@ pub(crate) struct AgentsBranchMenuState {
 struct SplitlaneApp {
     workspaces: Vec<Workspace>,
     active_idx: usize,
-    renaming_idx: Option<usize>,
-    rename_text: String,
     /// Shared slot for config changes from the background `ConfigWatcher` thread.
     /// The watcher writes `Some(config)` on every successful reload; the main
     /// thread `take()`s it in the 50ms poll loop to apply keybindings + theme.

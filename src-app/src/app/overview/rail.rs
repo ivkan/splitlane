@@ -219,6 +219,10 @@ impl SplitlaneApp {
             None => DotFill::Solid(ui.faint.opacity(0.5)),
         };
         let project_id = ws.id;
+        let rename_input = (self.agents_view.agents_renaming
+            == Some(crate::app::agents_sidebar::AgentsRenameTarget::Project { ws_idx }))
+        .then(|| self.agents_view.agents_rename_input.clone())
+        .flatten();
         let selected = self.overview_filtered_project() == Some(ws_idx);
         let resting = if selected {
             crate::app::constants::sidebar_tab_active_background()
@@ -273,7 +277,27 @@ impl SplitlaneApp {
                         }
                     }),
             )
-            .child(div().flex_1().min_w_0().truncate().child(title))
+            .child(match rename_input {
+                // Committed, not dropped, when a click lands elsewhere: what
+                // was typed is what the person meant, as in a column's title.
+                Some(input) => div()
+                    .flex_1()
+                    .min_w_0()
+                    .bg(ui.overlay)
+                    .px_1()
+                    .rounded(tok::radius::METER)
+                    .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                        this.commit_agents_rename(cx);
+                    }))
+                    .child(input)
+                    .into_any_element(),
+                None => div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(title)
+                    .into_any_element(),
+            })
             // A quiet General carries no dot: a dot there would be read as a
             // state it does not have.
             .when(!(general && pulse.is_none()), |row| {
@@ -292,6 +316,19 @@ impl SplitlaneApp {
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.select_workspace(ws_idx, window, cx);
             }))
+            // The project's menu: delete it, copy its path, rename it, and
+            // the rest the old rail's right-click carried. General is not a
+            // project and has none.
+            .when(!general, |row| {
+                row.on_mouse_down(
+                    gpui::MouseButton::Right,
+                    cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                        this.commit_agents_rename(cx);
+                        this.open_agents_project_menu(ws_idx, event.position, cx);
+                        cx.stop_propagation();
+                    }),
+                )
+            })
             .into_any_element()
     }
 }

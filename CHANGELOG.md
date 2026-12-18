@@ -13,6 +13,16 @@ Notable changes to Splitlane are recorded here. The format follows
   in it, or back in Finished as soon as the pointer returned to the list.
   It is now held only while the pointer is on the list or the arrows walk
   it.
+- **A project's menu opens again from the rail.** Right-click a project in
+  the Overview's rail to rename it, copy its path, reveal it, switch its
+  branch, close it and the rest; the Overview's rail had no way to it.
+  Renaming a project types its new name in the rail.
+
+### Removed
+
+- **`Add to group` and `Manage Custom Buttons…` in a project's menu.**
+  Groups are gone, and custom buttons are shown nowhere since the Overview
+  became the only mode.
 
 ## [0.6.3] - 2026-12-17
 

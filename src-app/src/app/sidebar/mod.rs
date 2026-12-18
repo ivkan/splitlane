@@ -65,18 +65,6 @@ pub(crate) fn workspace_drop_edge(
 }
 
 impl SplitlaneApp {
-    fn begin_workspace_rename(&mut self, index: usize, cx: &gpui::App) {
-        self.commit_rename(cx);
-        if let Some(title) = self
-            .workspaces
-            .get(index)
-            .map(|workspace| workspace.title.clone())
-        {
-            self.rename_text = title;
-            self.renaming_idx = Some(index);
-        }
-    }
-
     pub(crate) fn sidebar_order_signature(workspaces: &[Workspace]) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
