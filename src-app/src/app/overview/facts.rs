@@ -117,6 +117,7 @@ impl SplitlaneApp {
                     opened_by: None,
                     background_shells: 0,
                     shown_secs: None,
+                    ended_secs: None,
                     text: match state {
                         FactState::Waiting => Some(
                             session
@@ -168,6 +169,7 @@ impl SplitlaneApp {
                                 text: None,
                                 background_shells: 0,
                                 shown_secs: None,
+                                ended_secs: None,
                             });
                         }
                         continue;
@@ -187,6 +189,7 @@ impl SplitlaneApp {
                         text: None,
                         background_shells: 0,
                         shown_secs: None,
+                        ended_secs: None,
                     });
                     continue;
                 }
@@ -219,6 +222,7 @@ impl SplitlaneApp {
                         .map(|mark| mark.at.elapsed().as_secs()),
                     opened_by: self.overview_opener(thread),
                     background_shells: thread.rail.shells_beside_idle(thread.status),
+                    ended_secs: thread.turn_ended_at.map(|at| at.elapsed().as_secs()),
                     shown_secs: thread
                         .shown_secs
                         .and_then(|shown| u64::try_from(now - shown).ok()),

@@ -1020,6 +1020,9 @@ impl SplitlaneApp {
                                 reading.thread_id,
                             );
                             thread.rail.record_run_end(outcome);
+                            // Still a turn that ended: it keeps the session in
+                            // the Overview's Finished like any other.
+                            thread.turn_ended_at = Some(std::time::Instant::now());
                             turns_ended.push(reading.thread_id);
                         }
                     }
@@ -1317,6 +1320,7 @@ impl SplitlaneApp {
         let title = crate::project::clean_sidebar_title(&thread.title)
             .unwrap_or_else(|| thread.title.clone());
         let seen = self.thread_is_seen(run.thread_id, cx);
+        self.mark_turn_ended(run.thread_id);
         // The **mark** is not bounded by the duration floor and the
         // **notification** is, which is the whole difference between the two
         // channels: a mark on a row costs nobody an interruption, so a four

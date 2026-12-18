@@ -6,6 +6,14 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Finished keeps the sessions you worked with for 30 minutes,** read or
+  not, counted from the end of the turn or the last time the session was
+  open in a column. A read result went straight to Idle before, so the
+  session you had just used had to be found among old ones. Read rows are
+  quieter than unread ones, and `×` on a row moves the session to Idle now.
+
 ### Fixed
 
 - **The selected session takes its place once you are back in a

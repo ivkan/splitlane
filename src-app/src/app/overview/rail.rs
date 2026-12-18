@@ -342,6 +342,7 @@ mod tests {
         SessionFact {
             background_shells: 0,
             shown_secs: None,
+            ended_secs: None,
             key: SessionKey::Surface(ws_idx as u64 * 10 + state as u64),
             ws_idx,
             rail_rank: 0,

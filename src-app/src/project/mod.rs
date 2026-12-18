@@ -481,6 +481,13 @@ pub struct Thread {
     /// serialisation either, and that is a symptom of the same fact rather than
     /// the reason.)
     pub finished_unseen: Option<FinishedMark>,
+    /// When this surface's agent last ended a turn that was news to the
+    /// person, seen or not. Keeps a session in the Overview's Finished for a
+    /// while after you read it, so the one you were working with does not
+    /// sink into Idle at once ([`crate::app::overview::model::RECENT_SECS`]).
+    /// `None` once it is put away with the row's `×`. Transient, as the mark
+    /// beside it is.
+    pub turn_ended_at: Option<std::time::Instant>,
     /// When the state detector's most recent reading for this thread was
     /// **taken**, or `None` when it had nothing to say. Also who owns
     /// [`Self::status`].
@@ -669,6 +676,7 @@ impl Thread {
             last_compaction: None,
             compactions_seen: 0,
             finished_unseen: None,
+            turn_ended_at: None,
             detector_read_at: None,
             hook_has_spoken: false,
             opening_prompt_key: None,
@@ -793,6 +801,7 @@ impl Thread {
             last_compaction: None,
             compactions_seen: 0,
             finished_unseen: None,
+            turn_ended_at: None,
             detector_read_at: None,
             hook_has_spoken: false,
             opening_prompt_key: None,
@@ -1023,6 +1032,7 @@ pub fn thread_from_surface(s: &ProjectSurface) -> Option<Thread> {
         title_user_set: payload.title_user_set,
         title_from_process: false,
         finished_unseen: None,
+        turn_ended_at: None,
         detector_read_at: None,
         hook_has_spoken: false,
         opening_prompt_key: None,
