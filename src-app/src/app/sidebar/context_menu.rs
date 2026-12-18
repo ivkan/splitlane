@@ -220,23 +220,28 @@ impl SplitlaneApp {
             .count();
         let preset_rows = usize::from(project_preset.is_some());
         let branch_rows = usize::from(is_git_repo);
+        let worktree_rows = usize::from(
+            self.workspaces
+                .get(idx)
+                .is_some_and(|ws| ws.repo_root.is_some()),
+        );
         let service_rows = services.len();
-        let separator_rows = 5 + usize::from(service_rows > 0);
-        // Counted, not guessed: this height is what decides whether the menu
-        // is flipped above the pointer near the window's bottom edge, so an
+        let separator_rows = 5 + worktree_rows + usize::from(service_rows > 0);
+        // Counted, not guessed: this height decides whether the menu is
+        // flipped above the pointer near the window's bottom edge, so an
         // undercount drops the last rows off the screen. The fixed part is
-        // nine - new agent session, new shell, resume, rename, reveal, copy
-        // path, custom buttons, close project, and the branch/service header
-        // - and it was written as eight.
+        // eight - new agent session, new shell, resume, rename, reveal, copy
+        // path, "always asks" and close project.
         let menu_rows = EDITOR_CONTEXT_MENU_ITEMS.len()
-            + 10
+            + 8
             + preset_rows
             + branch_rows
+            + worktree_rows
             + service_rows
-            // The chord group: one row per installed agent, plus "always asks".
-            + installed_agents
-            + 1;
-        let menu_height = px(8. + menu_rows as f32 * 28. + separator_rows as f32 * 9.);
+            // The chord group: one row per installed agent.
+            + installed_agents;
+        // Each row and divider also carries the menu's 1px gap.
+        let menu_height = px(8. + menu_rows as f32 * 29. + separator_rows as f32 * 10.);
         let menu_pos = clamped_context_menu_position(menu.position, px(248.), menu_height, window);
         // `Add to group ▸` sits under the three creation rows, a divider and
         // `Rename`; its submenu opens level with it. Arithmetic, like the
@@ -250,6 +255,11 @@ impl SplitlaneApp {
             .left(menu_pos.x)
             .top(menu_pos.y)
             .w(px(248.))
+            // As tall as the window, not the shared menu's cap: this menu
+            // outgrew that cap once the chord rows came in, and the row that
+            // fell below the fold was "Close Project" again, reachable only
+            // by scrolling a menu that shows no scrollbar.
+            .max_h(window.viewport_size().height)
             .on_mouse_down_out(cx.listener(move |this, e: &gpui::MouseDownEvent, _, cx| {
                 // The submenu is outside this menu's bounds but part of it.
                 if submenu.is_some_and(|bounds| bounds.contains(&e.position)) {
