@@ -123,6 +123,13 @@ impl SplitlaneApp {
         }
     }
 
+    /// Note that a turn which was news to the person ended, seen or not.
+    pub(crate) fn mark_turn_ended(&mut self, thread_id: u64) {
+        if let Some(thread) = self.thread_by_id_mut(thread_id) {
+            thread.turn_ended_at = Some(std::time::Instant::now());
+        }
+    }
+
     /// Clear the mark on every surface the Overview's columns are showing.
     ///
     /// Once a frame, from `sync_surface_facts`. It asks the same question as

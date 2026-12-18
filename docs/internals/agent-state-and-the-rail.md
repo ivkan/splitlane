@@ -1744,6 +1744,22 @@ facts take each through exactly one: a pane session whose terminal belongs
 to an agent session's record lends that record its earlier wait time and
 nothing else. Counting both would draw one session twice.
 
+**Finished holds what you worked with, not only what you have not read.**
+It used to list unread results alone. A result read - and the session you
+are typing into is read the moment its turn ends, being on screen - went
+straight to Idle, among sessions untouched for hours, and the sessions of
+the last half hour had to be looked for there. So a session whose turn
+ended stays in Finished for 30 minutes (`RECENT_SECS`), counted from the
+later of the turn's end and its last time in a column: the one you keep
+open stays while you use it. Unread rows stay bold and read ones are a
+step quieter, in one order, latest first. `×` puts a session away into
+Idle at once, clearing its unread mark with it. Once a session has gone
+to Idle its turn's end is forgotten, so opening it again from Idle - which
+puts it in a column - does not bring it back to Finished under the click.
+The turn's end is recorded where a turn is news to the person - not for
+a shell, not for a turn an opener started - and is not saved: after a
+restart Finished starts empty again, as unread marks do.
+
 **The selected row does not move under the hand.** A row must not slide
 from under the pointer, or from under the arrows walking the queue, while
 the queue's state changes: a click would land on the next row. So the

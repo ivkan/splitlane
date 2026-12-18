@@ -74,15 +74,18 @@ with its own dot - and only failed and waiting sessions make it stand out. In
 a narrow window the words become numbers, and then the running count goes;
 failed and waiting always stay. A click opens the Overview.
 
-The **Overview** (`⌘⇧K`, `Ctrl+Shift+K` on Linux and Windows, the
-`Overview` row at the top of the rail, or **Window > Overview** on macOS) is one queue of every session in every
+The **Overview** (`⌘⇧K`, `Ctrl+Shift+K` on Linux and Windows, or
+**Window > Overview** on macOS) is one queue of every session in every
 project, and where Splitlane opens: it is the only place sessions are shown.
 It takes the whole window beside the rail:
 
 - **Needs you** - sessions waiting for an answer and runs that failed, the
   oldest first, with the question when the agent says it.
-- **Finished** - runs that ended and that nobody has looked at, the newest
-  first.
+- **Finished** - sessions whose turn ended, the latest first: in bold while
+  nobody has looked at the result, and quieter once it has been read. A
+  read session stays here for 30 minutes after its turn ended or after it
+  was last open in a column, whichever is later, so the sessions you are
+  working with do not sink into Idle; `×` on its row moves it to Idle now.
 - **Working** - sessions at work, in the rail's order, shells running a
   command, which say what they run, and agents idle beside a command they
   left running in the background (`idle · 1 shell`), which wake when it

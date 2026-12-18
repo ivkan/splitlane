@@ -27,6 +27,41 @@ use std::collections::{HashMap, HashSet};
 /// An idle session leaves the queue after this long.
 pub(crate) const IDLE_LIMIT_SECS: u64 = 24 * 60 * 60;
 
+/// How long a session whose turn ended stays in Finished once its result
+/// has been read: counted from the later of the turn's end and its last
+/// time on screen in a column, so the session you are working with stays
+/// while you work with it. Read, it used to drop into Idle at once, among
+/// sessions untouched for hours, and had to be looked for there.
+pub(crate) const RECENT_SECS: u64 = 30 * 60;
+
+/// Finished: its result is unread, or its turn ended recently. Never while
+/// it is at work or asks for a person: those have sections of their own.
+fn in_finished(fact: &SessionFact) -> bool {
+    if fact.state.needs_a_person() || fact.at_work() {
+        return false;
+    }
+    fact.unread_secs.is_some() || recently_ended(fact)
+}
+
+/// Its turn ended, and since then or since it was last in a column no more
+/// than [`RECENT_SECS`] have passed.
+fn recently_ended(fact: &SessionFact) -> bool {
+    let Some(ended) = fact.ended_secs else {
+        return false;
+    };
+    let quiet = fact.shown_secs.map_or(ended, |shown| shown.min(ended));
+    quiet <= RECENT_SECS
+}
+
+/// How recent a finished session is, for its order: the latest of its
+/// turn's end, its unread mark and its last time in a column.
+fn finished_recency(fact: &SessionFact) -> Option<u64> {
+    [fact.unread_secs, fact.ended_secs, fact.shown_secs]
+        .into_iter()
+        .flatten()
+        .min()
+}
+
 /// Which session a fact is about. A surface record survives a restart and is
 /// keyed by its id; a pane session the rail keeps no record for is keyed by
 /// its terminal.
@@ -100,6 +135,9 @@ pub(crate) struct SessionFact {
     pub(crate) background_shells: u32,
     /// How long ago it was last on screen in a column, when it has been.
     pub(crate) shown_secs: Option<u64>,
+    /// How long ago its last turn ended, seen or not, while it has not been
+    /// put away with its row's `×`.
+    pub(crate) ended_secs: Option<u64>,
 }
 
 impl SessionFact {
@@ -331,7 +369,7 @@ pub(crate) fn overview_queue(
             .filter(|g| g.private);
         let private = group.is_some() && selected != Some(fact.key);
         let secs = if section == Section::Finished {
-            fact.unread_secs
+            fact.unread_secs.or(fact.ended_secs)
         } else {
             fact.state_secs
         };
@@ -398,7 +436,7 @@ pub(crate) fn overview_queue(
         if fact.state.needs_a_person() {
             counts.needs_you += 1;
             needs.push((fact, out_on_its_own(row_of(fact, Section::NeedsYou))));
-        } else if fact.unread_secs.is_some() && !fact.at_work() {
+        } else if in_finished(fact) {
             // A session that started another turn is at work, whatever
             // nobody has read yet; its result comes back when it ends.
             counts.finished += 1;
@@ -423,7 +461,7 @@ pub(crate) fn overview_queue(
             continue;
         }
 
-        if fact.state.needs_a_person() || (fact.unread_secs.is_some() && !fact.at_work()) {
+        if fact.state.needs_a_person() || in_finished(fact) {
             continue;
         }
         if fact.at_work() {
@@ -445,8 +483,8 @@ pub(crate) fn overview_queue(
             .then(rail_order(a).cmp(&rail_order(b)))
     });
     finished.sort_by(|(a, _), (b, _)| {
-        a.unread_secs
-            .cmp(&b.unread_secs)
+        finished_recency(a)
+            .cmp(&finished_recency(b))
             .then(rail_order(a).cmp(&rail_order(b)))
     });
     working.sort_by_key(|(fact, _)| rail_order(fact));
@@ -795,6 +833,7 @@ mod tests {
             opened_by: None,
             text: None,
             shown_secs: None,
+            ended_secs: None,
         }
     }
 
@@ -1309,6 +1348,54 @@ mod tests {
         assert!(hold_still_needed(true, false));
         assert!(hold_still_needed(false, true));
         assert!(!hold_still_needed(false, false));
+    }
+
+    /// A session whose turn ended stays in Finished for a while after its
+    /// result is read, counted from its turn's end or its last time in a
+    /// column, whichever is later; then it goes to Idle. (A session kept in
+    /// a column all along stays; one that has left is forgotten by the view,
+    /// so opening it again from Idle does not bring it back.)
+    #[test]
+    fn a_read_session_stays_in_finished_while_its_turn_is_recent() {
+        let ended = |id, ended: u64, shown: Option<u64>| {
+            let mut fact = fact(id, 0, FactState::Idle, ended);
+            fact.ended_secs = Some(ended);
+            fact.shown_secs = shown;
+            fact
+        };
+        let facts = [
+            ended(1, 5 * 60, None),
+            ended(2, RECENT_SECS + 60, None),
+            ended(3, RECENT_SECS + 60, Some(2 * 60)),
+            fact(4, 0, FactState::Idle, 60),
+        ];
+        let queue = overview_queue(&facts, &projects(), OverviewFilter::All, None, None);
+        assert_eq!(keys(&queue.finished), [3, 1], "latest use first");
+        assert!(queue.finished.iter().all(|row| !row.unread));
+        assert_eq!(entry_keys(&queue.idle), [4, 2]);
+        assert_eq!(queue.counts.finished, 2);
+    }
+
+    /// Unread and read finished sessions share one order, the latest first;
+    /// one at work again is in Working, not in Finished.
+    #[test]
+    fn finished_orders_by_latest_and_leaves_sessions_at_work() {
+        let mut unread = fact(1, 0, FactState::Idle, 600);
+        unread.unread_secs = Some(600);
+        unread.ended_secs = Some(600);
+        let mut read = fact(2, 0, FactState::Idle, 60);
+        read.ended_secs = Some(60);
+        let mut again = fact(3, 0, FactState::Running, 10);
+        again.ended_secs = Some(120);
+        let queue = overview_queue(
+            &[unread, read, again],
+            &projects(),
+            OverviewFilter::All,
+            None,
+            None,
+        );
+        assert_eq!(keys(&queue.finished), [2, 1]);
+        assert_eq!(entry_keys(&queue.working), [3]);
     }
 
     /// The session you are typing into, selected while it was idle, moves to

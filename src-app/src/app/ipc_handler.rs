@@ -4977,6 +4977,7 @@ impl SplitlaneApp {
                         && !self.last_message_was_openers(thread_id, cx)
                     {
                         let seen = self.thread_is_seen(thread_id, cx);
+                        self.mark_turn_ended(thread_id);
                         // The row's mark, for the fourteen agents the detector
                         // does not read. Not bounded by the duration floor -
                         // that one governs interruptions, and a word on a row

@@ -201,6 +201,10 @@ impl SplitlaneApp {
     /// it only writes a number, and the session file picks it up on its next
     /// save.
     fn overview_stamp_shown(&mut self) {
+        if self.overview.is_none() {
+            return;
+        }
+        self.overview_expire_turns();
         let Some(state) = self.overview.as_ref() else {
             return;
         };
@@ -346,6 +350,31 @@ impl SplitlaneApp {
         // settled to idle.
         if let Some(state) = self.overview.as_mut() {
             state.held = None;
+        }
+    }
+
+    /// Forget a turn's end once it no longer keeps its session in Finished.
+    /// Run before the columns are stamped: a session gone to Idle and opened
+    /// again from there would otherwise count as recent and jump back to
+    /// Finished with no new turn, under the click that opened it.
+    fn overview_expire_turns(&mut self) {
+        let now = crate::project::now_unix_secs();
+        for thread in self
+            .workspaces
+            .iter_mut()
+            .flat_map(|ws| ws.threads.iter_mut())
+        {
+            let Some(at) = thread.turn_ended_at else {
+                continue;
+            };
+            let ended = at.elapsed().as_secs();
+            let shown = thread
+                .shown_secs
+                .and_then(|shown| u64::try_from(now - shown).ok())
+                .unwrap_or(u64::MAX);
+            if ended.min(shown) > model::RECENT_SECS {
+                thread.turn_ended_at = None;
+            }
         }
     }
 
@@ -1998,6 +2027,22 @@ impl SplitlaneApp {
                     .min_h_0()
                     .overflow_y_scroll()
                     .track_scroll(&self.overview_scroll)
+                    // A row that changes section under the pointer is drawn
+                    // as a new element, and the old one never hears the
+                    // pointer leave; without this its lines stayed open over
+                    // the list after `×` put a finished row away.
+                    .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                        if *hovered {
+                            return;
+                        }
+                        if let Some(state) = this.overview.as_mut()
+                            && state.hovered.is_some()
+                        {
+                            state.hovered = None;
+                            state.hovered_at = None;
+                            cx.notify();
+                        }
+                    }))
                     .pb(tok::space::SECTION)
                     .child(list),
             );
@@ -2425,6 +2470,9 @@ impl SplitlaneApp {
             (Section::NeedsYou, _) => ui.text_secondary,
             _ => ui.text_body,
         };
+        // A finished session whose result has been read stays a while, a
+        // step quieter than one with news in it.
+        let quiet_name = section == Section::Finished && !row.unread;
         let time = model::time_label(section, row.state, row.secs);
         let time_tone = match row.state {
             FactState::Failed => ui.agent_error,
@@ -2468,8 +2516,12 @@ impl SplitlaneApp {
                     })
                     .truncate()
                     .text_size(tok::text::BODY)
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(ui.text)
+                    .font_weight(if quiet_name {
+                        gpui::FontWeight::NORMAL
+                    } else {
+                        gpui::FontWeight::SEMIBOLD
+                    })
+                    .text_color(if quiet_name { ui.text_body } else { ui.text })
                     .child(name),
             )
             .when_some(tag, |el, tag| el.child(small_tag(tag, ui)))
@@ -2495,6 +2547,11 @@ impl SplitlaneApp {
                         .child(time),
                 )
             })
+            // Only a session with a record has a turn to put away.
+            .when(
+                section == Section::Finished && matches!(key, SessionKey::Surface(_)),
+                |el| el.child(self.overview_put_away_button(key, ui, cx)),
+            )
             .cursor_pointer()
             .animated_hover(move |style, delta| {
                 style.bg(lerp_color(ui.subtle.opacity(0.0), ui.subtle, delta));
@@ -2544,6 +2601,59 @@ impl SplitlaneApp {
             .children(below)
             .children(peek.map(|block| peek_popover(block, ui)))
             .into_any_element()
+    }
+
+    /// `×` on a finished row: put the session away into Idle now, read or
+    /// not, rather than after [`model::RECENT_SECS`].
+    fn overview_put_away_button(
+        &self,
+        key: SessionKey,
+        ui: crate::theme::UiColors,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        div()
+            .id(key_id("overview-put-away", key))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(tok::radius::SMALL)
+            .cursor_pointer()
+            .hover(|style| style.bg(ui.subtle))
+            .tooltip(crate::ui_primitives::text_tooltip("Move to Idle"))
+            .child(
+                gpui::svg()
+                    .size(tok::mono::LABEL)
+                    .path("icons/close.svg")
+                    .text_color(ui.text_tertiary),
+            )
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                cx.stop_propagation();
+            })
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                this.overview_put_away(key, cx);
+            }))
+            .into_any_element()
+    }
+
+    /// Put a finished session away into Idle: its turn no longer counts as
+    /// recent and its result as unread. Let go of where it was selected too,
+    /// or the hold would keep it in Finished under the pointer that clicked.
+    pub(crate) fn overview_put_away(&mut self, key: SessionKey, cx: &mut Context<Self>) {
+        let SessionKey::Surface(thread_id) = key else {
+            return;
+        };
+        if let Some(thread) = self.thread_by_id_mut(thread_id) {
+            thread.turn_ended_at = None;
+            thread.finished_unseen = None;
+        }
+        if let Some(state) = self.overview.as_mut()
+            && state.held.is_some_and(|held| held.key == key)
+        {
+            state.held = None;
+        }
+        cx.notify();
     }
 
     fn overview_entry(
