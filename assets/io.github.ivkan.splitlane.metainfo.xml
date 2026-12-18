@@ -63,6 +63,14 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.6.4" date="2026-12-18">
+      <description>
+        <p>Finished in the Overview keeps the sessions you worked with for 30
+        minutes, read or not, and a cross on a row moves a session to Idle.
+        The selected session takes its place once you are back in a
+        terminal, and a project's menu opens again from the rail.</p>
+      </description>
+    </release>
     <release version="0.6.3" date="2026-12-17">
       <description>
         <p>Resting the pointer on a session in the Overview shows its last
