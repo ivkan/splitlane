@@ -63,6 +63,8 @@ pub(crate) struct OverviewState {
     snapshot: Option<Snapshot>,
     /// The row the pointer is on.
     pub(crate) hovered: Option<SessionKey>,
+    /// The queue has the keyboard, so the arrows walk it.
+    walking: bool,
     /// Since when, so its last lines open only once the pointer rests there.
     hovered_at: Option<std::time::Instant>,
     /// The new-session card under the header's `+`, while it is open.
@@ -354,13 +356,8 @@ impl SplitlaneApp {
             .overview
             .as_ref()
             .map(|state| {
-                let held = model::shown_hold(state.held, state.idle_open).filter(|held| {
-                    model::hold_still_needed(
-                        held,
-                        facts.iter().find(|fact| fact.key == held.key),
-                        state.hovered.is_some(),
-                    )
-                });
+                let held = model::shown_hold(state.held, state.idle_open)
+                    .filter(|_| model::hold_still_needed(state.hovered.is_some(), state.walking));
                 (state.filter, state.selected, held)
             })
             .unwrap_or((ChosenFilter::All, None, None));
@@ -1829,8 +1826,16 @@ impl SplitlaneApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let _ = window;
         let ui = crate::theme::ui_colors();
+        let walking = self.overview_focus.is_focused(window);
+        if let Some(state) = self.overview.as_mut() {
+            state.walking = walking;
+            // Let go for good: a hold kept aside came back with the pointer
+            // and moved a row you had since worked in back where you picked it.
+            if !model::hold_still_needed(state.hovered.is_some(), walking) {
+                state.held = None;
+            }
+        }
         self.overview_settle_rename(cx);
         self.overview_stamp_shown();
         if !cx.has_active_drag()

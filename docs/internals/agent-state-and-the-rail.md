@@ -1744,11 +1744,18 @@ facts take each through exactly one: a pane session whose terminal belongs
 to an agent session's record lends that record its earlier wait time and
 nothing else. Counting both would draw one session twice.
 
-**The selected row does not move.** A person who answered a question and is
-typing a follow-up must not have the row slide into another section under
-them. The row stays where it was selected until another is; the counts in
-the headings follow the real state at once, so `NEEDS YOU · 3` over four
-rows is intended.
+**The selected row does not move under the hand.** A row must not slide
+from under the pointer, or from under the arrows walking the queue, while
+the queue's state changes: a click would land on the next row. So the
+selected row stays where it was selected while the pointer is on the
+queue's rows or the queue has the keyboard; the counts in the headings
+follow the real state at once, so `NEEDS YOU · 3` over four rows is
+intended. Once neither holds - you are typing in a terminal - the hold is
+dropped for good and the row stands with its state. Kept longer, it put
+the session you were working in at the place you had picked it, deep in
+Idle under sessions untouched for hours; kept aside and brought back with
+the pointer, it moved that session back to Finished long after you had
+read it.
 
 **Opening lowers, selecting reads.** Opening the Overview lowers every fresh
 mark, as opening the popover did - the list has been seen, so the chip stops
