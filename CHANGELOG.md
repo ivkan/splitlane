@@ -6,6 +6,14 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **The selected session takes its place once you are back in a
+  terminal.** It stayed where it was picked: deep in Idle while you worked
+  in it, or back in Finished as soon as the pointer returned to the list.
+  It is now held only while the pointer is on the list or the arrows walk
+  it.
+
 ## [0.6.3] - 2026-12-17
 
 ### Changed

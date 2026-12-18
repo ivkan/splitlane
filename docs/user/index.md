@@ -87,8 +87,9 @@ It takes the whole window beside the rail:
 - **Idle** - folded behind a count. A session idle for more than a day leaves
   the Overview; it is still in its project.
 
-`↑` and `↓` select a session; the selected one stays where it is until you
-select another, even when its state changes. Resting the pointer on a row
+`↑` and `↓` select a session; the selected one stays where it is while the
+pointer is on the list or the arrows walk it, even when its state changes,
+and takes its place by its state once you are back in a terminal. Resting the pointer on a row
 shows the last lines of its screen in a card over the list, or a waiting
 session's whole question and its choices, without selecting it or moving
 the rows below. A selected Claude Code session
