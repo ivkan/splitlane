@@ -1112,8 +1112,6 @@ impl SplitlaneApp {
         let mut app = Self {
             workspaces,
             active_idx,
-            renaming_idx: None,
-            rename_text: String::new(),
             pending_config,
             save_seq: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
             // Hydrate the render-path config cache once at startup.

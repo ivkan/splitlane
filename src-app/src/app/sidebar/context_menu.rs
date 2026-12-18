@@ -304,49 +304,19 @@ impl SplitlaneApp {
             "Rename",
             None,
             ui,
-            cx.listener(move |this, _: &ClickEvent, _window, cx| {
+            cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.workspace_menu_open = None;
-                this.begin_workspace_rename(idx, cx);
+                // The Overview's rail draws the name field; the old rail's
+                // field, which `begin_workspace_rename` fed, is drawn nowhere.
+                this.begin_agents_rename(
+                    crate::app::agents_sidebar::AgentsRenameTarget::Project { ws_idx: idx },
+                    window,
+                    cx,
+                );
                 cx.stop_propagation();
                 cx.notify();
             }),
         ));
-
-        // `Add to group ▸`, always a submenu, even with no groups yet and one
-        // entry in it: an item has one place, or the hand looks for it in two.
-        context_menu = context_menu.child(
-            select_item("workspace-context-add-to-group", menu.group_submenu, ui)
-                .on_hover(cx.listener(move |this, hovered: &bool, _window, cx| {
-                    if *hovered && let Some(open) = this.workspace_menu_open.as_mut() {
-                        open.group_submenu = true;
-                        cx.notify();
-                    }
-                }))
-                .on_click(cx.listener(move |this, _: &ClickEvent, _window, cx| {
-                    if let Some(open) = this.workspace_menu_open.as_mut() {
-                        open.group_submenu = !open.group_submenu;
-                    }
-                    cx.stop_propagation();
-                    cx.notify();
-                }))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_x_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .text_color(ui.text)
-                        .child("Add to group"),
-                )
-                .child(
-                    div()
-                        .flex_none()
-                        .text_size(tok::text::CAPTION)
-                        .text_color(ui.muted)
-                        .child("\u{25b8}"),
-                ),
-        );
 
         // Switch branch. The branch is a property of the checkout, so its
         // picker hangs off the container's own menu. It used to be reachable
@@ -469,18 +439,6 @@ impl SplitlaneApp {
             ui,
             cx.listener(move |this, _: &ClickEvent, _window, cx| {
                 this.copy_workspace_path(idx, cx);
-                cx.stop_propagation();
-            }),
-        ));
-
-        // Manage Custom Buttons - opens the per-workspace button editor modal.
-        context_menu = context_menu.child(self.render_select_menu_item(
-            "workspace-context-custom-buttons".into(),
-            "Manage Custom Buttons…",
-            None,
-            ui,
-            cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.open_custom_buttons_modal(idx, window, cx);
                 cx.stop_propagation();
             }),
         ));

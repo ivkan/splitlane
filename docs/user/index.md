@@ -33,6 +33,12 @@ project. Project groups made in earlier versions are no longer shown or used:
 the Overview lists sessions by project, and their names show in the Overview
 and in notifications whatever a group once kept private.
 
+Right-click a project in the rail for its menu: a new agent session or
+shell in it, resume a session, rename it, switch its branch, run its preset,
+reveal its folder or copy its path, what `⌘N` starts in it, whether new
+sessions get their own branch, and **Close Project**, which asks first and
+stops its sessions. General has no menu.
+
 When Splitlane is started from a terminal, the current directory opens as a
 project. Started from the desktop with nothing to restore, it shows a welcome
 screen with **Open a folder**.

@@ -633,18 +633,6 @@ impl SplitlaneApp {
         })
     }
 
-    pub(crate) fn commit_rename(&mut self, cx: &App) {
-        if let Some(idx) = self.renaming_idx.take() {
-            let text = std::mem::take(&mut self.rename_text);
-            if !text.is_empty()
-                && let Some(ws) = self.workspaces.get_mut(idx)
-            {
-                ws.title = text;
-                self.save_session(cx);
-            }
-        }
-    }
-
     pub(crate) fn handle_next_workspace(
         &mut self,
         _: &NextWorkspace,
