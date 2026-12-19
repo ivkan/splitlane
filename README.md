@@ -71,8 +71,8 @@ approval UI to keep in sync.
 <p align="center"><sub>The same project once the export is done: its column shows the diff of what it changed.</sub></p>
 
 - **The Overview.** One queue of every session in every project: what
-  waits for you or failed, oldest first; what finished and nobody has read;
-  what is working. The selected session's own terminal is beside the queue,
+  waits for you or failed, oldest first; what finished and is unread or was
+  in use in the last half hour; what is working. The selected session's own terminal is beside the queue,
   so you answer it there, and a waiting Claude Code permission prompt can be
   answered from its row with a digit. Two sessions can be open side by side
   (`⌘`-click or `⌘⏎` opens one beside). `⌥⇥` jumps to the next session
@@ -82,8 +82,6 @@ approval UI to keep in sync.
   `PATH` or a plain terminal.
 - **The rail.** The projects, each with what its sessions need from you;
   picking one narrows the queue to it.
-- **Groups.** Projects can sit under named labels in the rail. Fold a group
-  away, or keep its project names out of notifications.
 - **Hand an answer over.** A session's last answer goes to the agent in the
   other column from the session's menu (`⋯` in its column, or a right-click
   on its row), onto its input line; you press Enter. `⌘⌥C` copies it
@@ -273,8 +271,8 @@ Where Splitlane goes a different way on purpose:
 
 If you work inside a terminal or over SSH, herdr or plain tmux will fit better.
 If you already use Conductor, it keeps working for now: the local app gets new
-models and critical fixes until early 2027, and Conductor Cloud goes read-only
-on 13 November and shuts down on 20 November 2026. New users can no longer
+models and critical fixes until early 2027, and, by its announcement, Conductor
+Cloud went read-only on 13 November and shut down on 20 November 2026. New users can no longer
 download it. Splitlane is for a few agents in ordinary terminals on your own
 machine, where the question is which one is waiting.
 
