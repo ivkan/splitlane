@@ -1804,9 +1804,9 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "ecdsa"
-version = "0.17.1"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b31635845eb6b8be1cc614f7362b617641f5cac177e88da15cc759461c832d53"
+checksum = "c0681a4fc24c767085329728d8dfba959af91228aa4610cca4f8ce317ba46ae0"
 dependencies = [
  "der",
  "digest 0.11.3",
@@ -6278,11 +6278,11 @@ dependencies = [
 
 [[package]]
 name = "splitlane-acp"
-version = "0.6.4"
+version = "0.4.0"
 
 [[package]]
 name = "splitlane-ai-hook"
-version = "0.6.4"
+version = "0.4.0"
 dependencies = [
  "interprocess",
  "serde",
@@ -6292,7 +6292,7 @@ dependencies = [
 
 [[package]]
 name = "splitlane-app"
-version = "0.6.4"
+version = "0.4.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -6389,7 +6389,7 @@ dependencies = [
 
 [[package]]
 name = "splitlane-config"
-version = "0.6.4"
+version = "0.4.0"
 dependencies = [
  "dirs",
  "notify",
@@ -6402,7 +6402,7 @@ dependencies = [
 
 [[package]]
 name = "splitlane-ghostty-smoke"
-version = "0.6.4"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "libc",
@@ -6412,7 +6412,7 @@ dependencies = [
 
 [[package]]
 name = "splitlane-host"
-version = "0.6.4"
+version = "0.4.0"
 dependencies = [
  "alacritty_terminal",
  "interprocess",
@@ -6429,7 +6429,7 @@ dependencies = [
 
 [[package]]
 name = "splitlane-ipc-client"
-version = "0.6.4"
+version = "0.4.0"
 dependencies = [
  "interprocess",
  "serde_json",
@@ -6439,14 +6439,14 @@ dependencies = [
 
 [[package]]
 name = "splitlane-libghostty-sys"
-version = "0.6.4"
+version = "0.4.0"
 dependencies = [
  "sha2 0.10.9",
 ]
 
 [[package]]
 name = "splitlane-mcp"
-version = "0.6.4"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -6455,7 +6455,7 @@ dependencies = [
 
 [[package]]
 name = "splitlane-mcp-install"
-version = "0.6.4"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "dirs",
@@ -6469,11 +6469,11 @@ dependencies = [
 
 [[package]]
 name = "splitlane-process"
-version = "0.6.4"
+version = "0.4.0"
 
 [[package]]
 name = "splitlane-remote"
-version = "0.6.4"
+version = "0.4.0"
 dependencies = [
  "aes-gcm",
  "base64",
@@ -6492,7 +6492,7 @@ dependencies = [
 
 [[package]]
 name = "splitlane-shim"
-version = "0.6.4"
+version = "0.4.0"
 dependencies = [
  "ctrlc",
  "libc",
@@ -6503,7 +6503,7 @@ dependencies = [
 
 [[package]]
 name = "splitlane-telemetry"
-version = "0.6.4"
+version = "0.4.0"
 dependencies = [
  "log",
  "serde",
@@ -6515,7 +6515,7 @@ dependencies = [
 
 [[package]]
 name = "splitlane-terminal-ghostty"
-version = "0.6.4"
+version = "0.4.0"
 dependencies = [
  "base64",
  "regex",
@@ -6854,7 +6854,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.2",
  "once_cell",
  "rustix 1.1.4",
  "windows-sys 0.61.2",

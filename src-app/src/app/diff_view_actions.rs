@@ -8,7 +8,7 @@
 
 use crate::diff::{DiffScope, DiffView, DiffViewEvent, DiffWorktree, RepoGroup};
 use crate::{OpenDiffView, SplitlaneApp};
-use gpui::{AppContext, Context, Entity, Window};
+use gpui::{AppContext, Context, Entity, Focusable, Window};
 use std::path::{Path, PathBuf};
 
 /// Max retained single-repo diff hosts. Each holds only suspended rows
@@ -113,18 +113,21 @@ impl SplitlaneApp {
     pub(crate) fn handle_open_diff_view(
         &mut self,
         _: &OpenDiffView,
-        window: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Nothing draws a pane, so the diff opens where the Overview's own
-        // `Review diff` puts it: in the current column, for that session.
-        let Some((key, ws_idx)) = self.overview_current_session(cx) else {
-            self.show_toast("Open a session to review its diff", cx);
+        self.enter_diff_mode(cx);
+    }
+
+    /// Open the active container's diff surface. The keyboard/palette path to
+    /// what the row's diff counters open with a click - the same call, so the
+    /// surface appears in the rail either way.
+    pub(crate) fn enter_diff_mode(&mut self, cx: &mut Context<Self>) {
+        let ws_idx = self.active_idx;
+        if ws_idx >= self.workspaces.len() {
             return;
-        };
-        if let Some(focus) = self.overview_toggle_diff(key, ws_idx, cx) {
-            focus.focus(window, cx);
         }
+        self.open_container_diff_surface(ws_idx, cx);
     }
 
     /// (Re)point the mounted diff host to the active workspace's `repo_root` and
@@ -507,6 +510,86 @@ impl SplitlaneApp {
             .or_insert(shown);
         set.remove(&path);
         self.rebuild_diff_view(cx);
+    }
+
+    /// The design's `⤢` on the Review header: give the review the whole
+    /// window, and give the window back on the second press.
+    ///
+    /// Two things are displaced, and both are recorded rather than recomputed -
+    /// "restores the previous panes" can only mean the same thing twice if the
+    /// previous state is the thing that was saved:
+    ///
+    /// - the Files panel is closed, because the review has a file list of its
+    ///   own and two lists of changed files on one screen is what the merged
+    ///   rail exists to prevent;
+    /// - the container's panes collapse to the one showing the review, through
+    ///   the same zoom the `⌥\` gesture uses, so nothing is closed and no PTY
+    ///   is touched.
+    ///
+    /// When the review IS the content area - the container's parked `Changes`
+    /// surface, selected from the rail - there are no panes to collapse, and
+    /// the gesture is the Files panel alone.
+    pub(crate) fn handle_diff_full_window(
+        &mut self,
+        _: &crate::DiffFullWindow,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(saved) = self.diff_mode.diff_full_window.take() {
+            if let Some(container_id) = saved.zoomed_container
+                && let Some(ws) = self.workspaces.iter_mut().find(|ws| ws.id == container_id)
+                && ws.is_zoomed()
+                && let Some(pane) = ws.exit_zoom(cx)
+            {
+                pane.read(cx).focus_handle(cx).focus(window, cx);
+            }
+            if saved.files_sidebar_was_open && !self.files_sidebar_open {
+                self.toggle_files_sidebar(cx);
+            }
+            self.save_session(cx);
+            cx.notify();
+            return;
+        }
+
+        let files_sidebar_was_open = self.files_sidebar_open;
+        let zoomed_container = self.zoom_to_review_pane(window, cx);
+        if files_sidebar_was_open {
+            self.close_files_sidebar(cx);
+        }
+        self.diff_mode.diff_full_window = Some(crate::DiffFullWindowState {
+            files_sidebar_was_open,
+            zoomed_container,
+        });
+        self.save_session(cx);
+        cx.notify();
+    }
+
+    /// Collapse the active container's panes to the one showing a diff, and
+    /// report which container that was. `None` when there is nothing to
+    /// collapse: one pane already, no pane showing a diff, or the review is the
+    /// container's parked surface rather than a slot's.
+    fn zoom_to_review_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<u64> {
+        let ws = self.active_workspace_mut()?;
+        if ws.is_zoomed() {
+            return None;
+        }
+        let root = ws.root.as_ref()?;
+        if root.leaf_count() <= 1 {
+            return None;
+        }
+        let target = root.collect_leaves().into_iter().find(|pane| {
+            pane.read(cx)
+                .tabs
+                .iter()
+                .any(|tab| matches!(tab, crate::pane::TabContent::Diff(_)))
+        })?;
+        let container_id = ws.id;
+        target.update(cx, |p, _| p.zoomed = true);
+        let full_tree = ws.root.take()?;
+        ws.saved_layout = Some(full_tree);
+        ws.root = Some(crate::layout::LayoutTree::Leaf(target.clone()));
+        target.read(cx).focus_handle(cx).focus(window, cx);
+        Some(container_id)
     }
 
     /// Push the diff surface's own chrome into every diff pane of the active

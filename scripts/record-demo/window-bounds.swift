@@ -5,8 +5,6 @@
 //   swift window-bounds.swift activate <pid>  -> bring that app to the front
 //   swift window-bounds.swift park-pointer    -> move the pointer to the screen's
 //                                                bottom-right corner, out of frame
-//   swift window-bounds.swift id <pid>        -> that app's main window number,
-//                                                for `screencapture -l`
 //
 // Window bounds are readable without the Screen Recording permission; only
 // window titles are withheld, which is why this matches on the window-owner pid.
@@ -46,28 +44,6 @@ if CommandLine.arguments.count == 4, CommandLine.arguments[1] == "hover",
             .post(tap: .cghidEventTap)
         usleep(60_000)
     }
-    exit(0)
-}
-
-// id <pid>: the number `screencapture -l` takes, so a still is the window and
-// nothing in front of or behind it.
-if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "id",
-   let pid = Int(CommandLine.arguments[2]) {
-    let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-        as? [[String: Any]] ?? []
-    var best: (Int, CGFloat)?
-    for window in windows {
-        guard (window[kCGWindowOwnerPID as String] as? Int) == pid,
-              (window[kCGWindowLayer as String] as? Int) == 0,
-              let number = window[kCGWindowNumber as String] as? Int,
-              let dict = window[kCGWindowBounds as String] as? NSDictionary,
-              let rect = CGRect(dictionaryRepresentation: dict)
-        else { continue }
-        let area = rect.width * rect.height
-        if best == nil || area > best!.1 { best = (number, area) }
-    }
-    guard let found = best else { exit(1) }
-    print(found.0)
     exit(0)
 }
 

@@ -292,7 +292,6 @@ impl SplitlaneApp {
         let restored_active_only = saved_session
             .as_ref()
             .is_some_and(|session| session.rail_active_only);
-        let restored_overview = saved_session.as_ref().and_then(|s| s.overview.clone());
         let restored_files_width = saved_session
             .as_ref()
             .and_then(|s| s.files_width)
@@ -1112,6 +1111,8 @@ impl SplitlaneApp {
         let mut app = Self {
             workspaces,
             active_idx,
+            renaming_idx: None,
+            rename_text: String::new(),
             pending_config,
             save_seq: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
             // Hydrate the render-path config cache once at startup.
@@ -1206,6 +1207,8 @@ impl SplitlaneApp {
             pending_palette_output: None,
             focused_pane_before: None,
             pane_focus_order: std::collections::HashMap::new(),
+            swap_source: None,
+            closed_panes: Vec::new(),
             show_about_dialog: false,
             show_theme_picker: false,
             theme_picker_query: String::new(),
@@ -1223,23 +1226,10 @@ impl SplitlaneApp {
             broadcast_picker_error: None,
             broadcast_picker_focus: cx.focus_handle(),
             // Attention Queue + Launch Pad closed.
-            overview: None,
-            overview_focus: cx.focus_handle(),
-            overview_scroll: gpui::ScrollHandle::new(),
-            overview_last_project: None,
-            overview_sizes: crate::app::overview::panes::OverviewSizes {
-                queue_w: crate::app::overview::panes::restored_queue_width(
-                    restored_overview.as_ref().and_then(|o| o.queue_width),
-                ),
-                left_share: crate::app::overview::panes::restored_left_share(
-                    restored_overview.as_ref().and_then(|o| o.left_share),
-                ),
-                ..Default::default()
-            },
-            // Opened once the window is there to focus it: see
-            // `mount_splitlane_app`.
-            overview_to_restore: restored_overview,
-            overview_awaiting_worktree: std::collections::HashMap::new(),
+            attention_queue_open: false,
+            attention_queue_selected: 0,
+            attention_queue_focus: cx.focus_handle(),
+            attention_queue_scroll: gpui::ScrollHandle::new(),
             pending_exit: None,
             pending_exit_offers_keep: false,
             // Word the last run left on its way out without a question; said
@@ -1309,6 +1299,7 @@ impl SplitlaneApp {
                     )
                 })
                 .collect(),
+            composer_draft: None,
             command_palette: None,
             launcher_history: None,
             launcher_history_generation: 0,
@@ -1355,6 +1346,7 @@ impl SplitlaneApp {
                 diff_files_tree: false,
                 diff_collapsed_dirs: std::collections::HashSet::new(),
                 diff_file_filter,
+                diff_full_window: None,
             },
             // Start in the mode the user
             // left on quit. The Agents view is terminal-only and works
@@ -1564,7 +1556,6 @@ impl SplitlaneApp {
         // over this, not the source - see `app::agent_state_pass`.
         app.spawn_agent_state_pass(cx);
         app.announce_kept_from_last_run(cx);
-        app.ensure_general_project(cx);
 
         app
     }
@@ -1636,8 +1627,8 @@ pub(crate) fn install_macos_menu_bar(cx: &mut gpui::App) {
     use gpui::{Menu, MenuItem, OsAction};
 
     use crate::{
-        About, CheckForUpdatesNow, CloseWorkspace, Copy, NewWorkspace, NextWorkspace,
-        OpenAttentionQueue, OpenHelp, OpenRunning, Paste, Quit, QuitAndStop,
+        About, CheckForUpdatesNow, CloseWorkspace, Copy, NewWorkspace, NextWorkspace, OpenHelp,
+        OpenRunning, Paste, Quit, QuitAndStop,
     };
 
     cx.set_menus(vec![
@@ -1665,7 +1656,6 @@ pub(crate) fn install_macos_menu_bar(cx: &mut gpui::App) {
             MenuItem::separator(),
             MenuItem::action("Next Project", NextWorkspace),
             MenuItem::separator(),
-            MenuItem::action("Overview", OpenAttentionQueue),
             MenuItem::action("Running…", OpenRunning),
         ]),
         // macOS convention: every app ships a Help menu (even if it only
@@ -1689,8 +1679,8 @@ pub(crate) fn install_macos_menu_bar(cx: &mut gpui::App) {
 #[cfg(target_os = "macos")]
 pub(crate) fn install_macos_menu_action_fallbacks(cx: &mut gpui::App) {
     use crate::{
-        About, CheckForUpdatesNow, CloseWorkspace, Copy, NewWorkspace, NextWorkspace,
-        OpenAttentionQueue, OpenHelp, OpenRunning, Paste, Quit, QuitAndStop, SplitlaneApp,
+        About, CheckForUpdatesNow, CloseWorkspace, Copy, NewWorkspace, NextWorkspace, OpenHelp,
+        OpenRunning, Paste, Quit, QuitAndStop, SplitlaneApp,
     };
 
     fn with_active_splitlane_window(
@@ -1749,14 +1739,6 @@ pub(crate) fn install_macos_menu_action_fallbacks(cx: &mut gpui::App) {
     cx.on_action(|_: &OpenRunning, cx| {
         with_active_splitlane_window(cx, |app, window, cx| {
             app.open_running_sheet(window, cx);
-        });
-    });
-    // The menu opens the Overview; it does not leave it, as the chord does.
-    cx.on_action(|_: &OpenAttentionQueue, cx| {
-        with_active_splitlane_window(cx, |app, window, cx| {
-            if !app.overview_open() {
-                app.open_overview(window, cx);
-            }
         });
     });
 

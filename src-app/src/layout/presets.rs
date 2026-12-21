@@ -115,8 +115,9 @@ mod tests {
         cx.new(|cx| Pane::new(terminal, cx))
     }
 
-    /// One pane has to be a tree. If this ever answered `None`, rebuilding a
-    /// container from a single pane would empty it.
+    /// The end of the chain `cells_worth_keeping` starts: leaving a grid can
+    /// come down to one pane, and one pane has to be a tree. If this ever
+    /// answered `None`, a re-orientation would empty the container.
     #[gpui::test]
     fn one_pane_is_a_leaf_and_never_nothing(cx: &mut TestAppContext) {
         let cx = cx.add_empty_window();

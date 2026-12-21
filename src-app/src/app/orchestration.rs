@@ -267,10 +267,7 @@ pub(crate) enum Refusal {
     /// The caller is at [`MAX_OPEN_DEPTH`], or was opened by a program
     /// outside a pane. The word predates depth two and is published.
     OpenedSessionCannotOpen,
-    /// A pane was required and there is none to give. No longer given:
-    /// nothing draws panes, so a session with no pane to go to stays in the
-    /// Overview's queue instead. The word is published, so it is kept.
-    #[allow(dead_code)]
+    /// A pane was required and there is none to give.
     NoRoom,
     /// The target is not a session the caller opened, nor one opened by a
     /// session the caller opened.
@@ -1080,26 +1077,26 @@ pub(crate) fn place_opened(
     ask: PlacementAsk,
     has_empty_pane: bool,
     another_pane: Option<PaneRefusal>,
-) -> Placement {
+) -> Result<Placement, Refusal> {
     if ask == PlacementAsk::Parked {
-        return Placement::Parked(ParkedBecause::Requested);
+        return Ok(Placement::Parked(ParkedBecause::Requested));
     }
     if has_empty_pane {
-        return Placement::EmptyPane;
+        return Ok(Placement::EmptyPane);
     }
     let because = match another_pane {
         // A project showing no pane at all takes the session as its first.
-        None | Some(PaneRefusal::NoPanes) => return Placement::NewPane,
-        Some(PaneRefusal::EmptyPaneAlready) => return Placement::EmptyPane,
+        None | Some(PaneRefusal::NoPanes) => return Ok(Placement::NewPane),
+        Some(PaneRefusal::EmptyPaneAlready) => return Ok(Placement::EmptyPane),
         Some(PaneRefusal::Ceiling) => ParkedBecause::Ceiling,
         Some(PaneRefusal::TooNarrow { .. } | PaneRefusal::TooNarrowGridFits { .. }) => {
             ParkedBecause::TooNarrow
         }
     };
-    // `pane` used to be refused here. Nothing draws panes any more and the
-    // Overview's queue shows every session, so a session asked into a pane
-    // is opened in the rail like any other.
-    Placement::Parked(because)
+    match ask {
+        PlacementAsk::Pane => Err(Refusal::NoRoom),
+        PlacementAsk::Auto | PlacementAsk::Parked => Ok(Placement::Parked(because)),
+    }
 }
 
 impl SplitlaneApp {
@@ -1847,9 +1844,6 @@ impl SplitlaneApp {
             return shown(None);
         };
         if self.agent_surface_in_slot(ws_idx, thread_id, cx) {
-            // A restored session starts when it is first drawn, and nothing
-            // draws a pane any more: one in a pane may not be running yet.
-            terminal.update(cx, |view, cx| view.ensure_backend_started(cx));
             return shown(None);
         }
         let leaves = self
@@ -1896,10 +1890,6 @@ impl SplitlaneApp {
             Empty(Entity<crate::pane::Pane>),
             New,
             InPlaceOf(Entity<crate::pane::Pane>, u64),
-            // No pane to give. Nothing draws panes any more - the Overview
-            // shows every session in its queue - so the session is started
-            // and stays there rather than the request being refused.
-            Queue,
         }
         let can_add = matches!(room, None | Some(PaneRefusal::NoPanes));
         let spot = match (beside, empty_pane) {
@@ -1907,61 +1897,57 @@ impl SplitlaneApp {
             (Some(pane), _) if can_add => Spot::Beside(pane),
             (_, Some(pane)) => Spot::Empty(pane),
             _ if can_add => Spot::New,
-            _ => match &caller {
-                // A script outside a pane opened nothing it could give up.
-                Caller::Outside | Caller::Keyholder { .. } => Spot::Queue,
-                Caller::Pane(pane) => {
-                    let opener = pane.thread_id;
-                    let facts: Vec<PaneFacts> = leaves
-                        .iter()
-                        .map(|pane| {
-                            let shown_thread = pane
-                                .read(cx)
-                                .surface()
-                                .and_then(|tab| tab.as_terminal().cloned())
-                                .and_then(|view| view.read(cx).agent_thread_id);
-                            let (opened_by, grand_opener) =
-                                shown_thread.map_or((None, None), |id| self.openers_of(id));
-                            PaneFacts {
-                                thread_id: shown_thread,
-                                opened_by,
-                                grand_opener,
-                                focused: self
-                                    .pane_focus_order
-                                    .get(&pane.entity_id())
-                                    .copied()
-                                    .unwrap_or(0),
-                            }
-                        })
-                        .collect();
-                    match pane_to_give_up(&facts, opener, thread_id) {
-                        None => Spot::Queue,
-                        Some(idx) => {
-                            let pane = leaves[idx].clone();
-                            let displaced = pane
-                                .read(cx)
-                                .surface()
-                                .and_then(|tab| {
-                                    tab.as_terminal().map(|view| view.entity_id().as_u64())
-                                })
-                                .unwrap_or(0);
-                            Spot::InPlaceOf(pane, displaced)
-                        }
+            _ => {
+                let opener = match &caller {
+                    Caller::Pane(pane) => pane.thread_id,
+                    // A script outside a pane opened nothing it could give up.
+                    Caller::Outside | Caller::Keyholder { .. } => {
+                        return self.refused(Refusal::NoRoom, METHOD, Some(thread_id), &caller);
                     }
-                }
-            },
+                };
+                let facts: Vec<PaneFacts> = leaves
+                    .iter()
+                    .map(|pane| {
+                        let shown_thread = pane
+                            .read(cx)
+                            .surface()
+                            .and_then(|tab| tab.as_terminal().cloned())
+                            .and_then(|view| view.read(cx).agent_thread_id);
+                        let (opened_by, grand_opener) =
+                            shown_thread.map_or((None, None), |id| self.openers_of(id));
+                        PaneFacts {
+                            thread_id: shown_thread,
+                            opened_by,
+                            grand_opener,
+                            focused: self
+                                .pane_focus_order
+                                .get(&pane.entity_id())
+                                .copied()
+                                .unwrap_or(0),
+                        }
+                    })
+                    .collect();
+                let Some(idx) = pane_to_give_up(&facts, opener, thread_id) else {
+                    return self.refused(Refusal::NoRoom, METHOD, Some(thread_id), &caller);
+                };
+                let pane = leaves[idx].clone();
+                let displaced = pane
+                    .read(cx)
+                    .surface()
+                    .and_then(|tab| tab.as_terminal().map(|view| view.entity_id().as_u64()))
+                    .unwrap_or(0);
+                Spot::InPlaceOf(pane, displaced)
+            }
         };
         let agents_target = crate::project::AgentsTarget::Thread { ws_idx, thread_idx };
         let Some(view) = self.mount_agents_terminal_for_target(agents_target, cx) else {
             return JsonRpcError::invalid_params("The session could not be shown").into_value();
         };
         // As with opening: the keyboard stays where the person left it.
-        // A placement below that does not take leaves the session in the
-        // queue, as `Spot::Queue` does: it is shown there either way.
         let displaced = match spot {
             // Raised: showing it is what was asked for.
             Spot::Children => {
-                if let Some(rung) = child_rung {
+                let placed = child_rung.and_then(|rung| {
                     self.put_on_rung(
                         ws_idx,
                         rung,
@@ -1969,7 +1955,10 @@ impl SplitlaneApp {
                         named_neighbour,
                         true,
                         cx,
-                    );
+                    )
+                });
+                if placed.is_none() {
+                    return self.refused(Refusal::NoRoom, METHOD, Some(thread_id), &caller);
                 }
                 None
             }
@@ -1984,22 +1973,27 @@ impl SplitlaneApp {
                 Some(displaced)
             }
             Spot::New => {
-                self.append_pane_with(ws_idx, TabContent::Terminal(view.clone()), cx);
+                if self
+                    .append_pane_with(ws_idx, TabContent::Terminal(view.clone()), cx)
+                    .is_none()
+                {
+                    return self.refused(Refusal::NoRoom, METHOD, Some(thread_id), &caller);
+                }
                 None
             }
             Spot::Beside(neighbour) => {
                 let pane =
                     self.create_pane_with_existing_tab(TabContent::Terminal(view.clone()), cx);
-                if let Some(root) = self
+                let inserted = self
                     .workspaces
                     .get_mut(ws_idx)
                     .and_then(|container| container.root.as_mut())
-                {
-                    root.split_at_pane(&neighbour, direction, pane);
+                    .is_some_and(|root| root.split_at_pane(&neighbour, direction, pane));
+                if !inserted {
+                    return self.refused(Refusal::NoRoom, METHOD, Some(thread_id), &caller);
                 }
                 None
             }
-            Spot::Queue => None,
         };
         view.update(cx, |view, cx| view.ensure_backend_started(cx));
         self.save_session(cx);
@@ -2402,14 +2396,17 @@ impl SplitlaneApp {
             _ => None,
         };
         // Decided before anything is created, so a refusal leaves nothing.
-        let placement = if child_rung.is_some() {
-            Placement::Children
-        } else {
-            place_opened(
-                ask,
-                empty_pane.is_some(),
-                self.refuse_another_pane_in(ws_idx, cx),
-            )
+        let placement = match place_opened(
+            ask,
+            empty_pane.is_some(),
+            self.refuse_another_pane_in(ws_idx, cx),
+        ) {
+            _ if child_rung.is_some() => Placement::Children,
+            Ok(placement) => placement,
+            Err(refusal) => {
+                refuse_open(refusal.word());
+                return refusal.into_value(METHOD);
+            }
         };
 
         let title = name
@@ -4425,15 +4422,15 @@ mod tests {
     fn an_empty_pane_is_taken_before_one_is_added() {
         assert_eq!(
             place_opened(PlacementAsk::Auto, true, None),
-            Placement::EmptyPane
+            Ok(Placement::EmptyPane)
         );
         assert_eq!(
             place_opened(PlacementAsk::Auto, true, Some(PaneRefusal::Ceiling)),
-            Placement::EmptyPane
+            Ok(Placement::EmptyPane)
         );
         assert_eq!(
             place_opened(PlacementAsk::Pane, true, Some(PaneRefusal::Ceiling)),
-            Placement::EmptyPane
+            Ok(Placement::EmptyPane)
         );
     }
 
@@ -4441,11 +4438,11 @@ mod tests {
     fn a_pane_is_added_where_one_fits() {
         assert_eq!(
             place_opened(PlacementAsk::Auto, false, None),
-            Placement::NewPane
+            Ok(Placement::NewPane)
         );
         assert_eq!(
             place_opened(PlacementAsk::Auto, false, Some(PaneRefusal::NoPanes)),
-            Placement::NewPane
+            Ok(Placement::NewPane)
         );
     }
 
@@ -4455,7 +4452,7 @@ mod tests {
     fn with_no_room_the_session_opens_in_the_rail_and_says_why() {
         assert_eq!(
             place_opened(PlacementAsk::Auto, false, Some(PaneRefusal::Ceiling)),
-            Placement::Parked(ParkedBecause::Ceiling)
+            Ok(Placement::Parked(ParkedBecause::Ceiling))
         );
         assert_eq!(
             place_opened(
@@ -4463,7 +4460,7 @@ mod tests {
                 false,
                 Some(PaneRefusal::TooNarrow { would_be: 3 })
             ),
-            Placement::Parked(ParkedBecause::TooNarrow)
+            Ok(Placement::Parked(ParkedBecause::TooNarrow))
         );
         assert_eq!(
             place_opened(
@@ -4474,15 +4471,15 @@ mod tests {
                     stacked: false
                 })
             ),
-            Placement::Parked(ParkedBecause::TooNarrow)
+            Ok(Placement::Parked(ParkedBecause::TooNarrow))
         );
     }
 
     #[test]
-    fn a_required_pane_that_cannot_be_given_opens_in_the_rail() {
+    fn a_required_pane_that_cannot_be_given_is_refused() {
         assert_eq!(
             place_opened(PlacementAsk::Pane, false, Some(PaneRefusal::Ceiling)),
-            Placement::Parked(ParkedBecause::Ceiling)
+            Err(Refusal::NoRoom)
         );
         assert_eq!(
             place_opened(
@@ -4490,7 +4487,7 @@ mod tests {
                 false,
                 Some(PaneRefusal::TooNarrow { would_be: 2 })
             ),
-            Placement::Parked(ParkedBecause::TooNarrow)
+            Err(Refusal::NoRoom)
         );
     }
 
@@ -4498,7 +4495,7 @@ mod tests {
     fn asking_for_the_rail_leaves_the_layout_alone() {
         assert_eq!(
             place_opened(PlacementAsk::Parked, true, None),
-            Placement::Parked(ParkedBecause::Requested)
+            Ok(Placement::Parked(ParkedBecause::Requested))
         );
     }
 

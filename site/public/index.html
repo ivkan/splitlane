@@ -72,7 +72,7 @@
         <source src="/video/hero-light.mp4" type="video/mp4">
       </video>
     </figure>
-    <p class="caption">Three agents in one project. One is working, one has finished, and one is asking to run <code>npm test</code>. Recorded before version 0.6, when sessions were panes; now one queue lists them all, and the one you select opens beside it.</p>
+    <p class="caption">Three agents in one project. One is working, one has finished, and one is asking to run <code>npm test</code>. The rail, its pane header and the title bar all say so.</p>
   </div>
 </section>
 
@@ -100,17 +100,17 @@
         <source src="/video/state-light.mp4" type="video/mp4">
       </video>
     </figure>
-    <p class="caption">The title bar counts who is waiting, and the session that needs you says so in its header. Recorded before version 0.6.</p>
+    <p class="caption">The title bar counts who is waiting; the pane that needs you says so in its header.</p>
 
     <ul class="facts">
       <li class="tier">
         <h3>Their own session records</h3>
-        <p>Claude Code's status file and transcript, Codex's rollout, and the process tree under the session. A permission prompt, a running tool call and a finished turn are told apart from what the agent recorded.</p>
+        <p>Claude Code's status file and transcript, Codex's rollout, and the process tree under the pane. A permission prompt, a running tool call and a finished turn are told apart from what the agent recorded.</p>
         <p class="agents">Claude Code, Codex</p>
       </li>
       <li class="tier">
         <h3>Hooks, for eight more</h3>
-        <p>They report through hooks that a small shim on the session's <code>PATH</code> installs for the length of the session.</p>
+        <p>They report through hooks that a small shim on the pane's <code>PATH</code> installs for the length of the session.</p>
         <p class="agents">Gemini, Cursor, OpenCode, Pi, Hermes Agent, Grok, CodeBuddy, Qoder</p>
       </li>
       <li class="tier">
@@ -126,8 +126,8 @@
   <div class="wrap">
     <div class="head center">
       <p class="label"><span class="dot"></span> What is in the window</p>
-      <h2 id="window-title">One queue of every session, and its terminal beside it.</h2>
-      <p>The Overview lists every session in every project: what waits for you or failed first, then what finished, then what is working. The session you select opens in its own terminal beside the queue, and you answer it there. A waiting Claude Code permission prompt can also be answered from its row.</p>
+      <h2 id="window-title">Every agent in a real terminal, and the diff beside them.</h2>
+      <p>A project's panes are a row, a column, or a grid of four. You answer an agent in its own terminal; there is no second approval UI to keep in sync.</p>
     </div>
 
     <figure class="media r-desktop section-media" data-video-slot="grid">
@@ -139,28 +139,28 @@
         <source src="/video/grid-light.mp4" type="video/mp4">
       </video>
     </figure>
-    <p class="caption">Three agents and the diff of what they changed, recorded before version 0.6 as a grid of panes. Now the diff opens in the session's own column.</p>
+    <p class="caption">The same project as a grid of four: the three agents and the diff of what they changed.</p>
 
     <ul class="facts">
       <li>
         <h3>The rail</h3>
-        <p>The projects, each with what its sessions need from you; picking one narrows the queue to it. <kbd>⌥⇥</kbd> jumps to the next session waiting for you.</p>
+        <p>One list of projects, each expanding to its sessions with their status. <kbd>⌥⇥</kbd> jumps to the next session waiting for you.</p>
       </li>
       <li>
-        <h3>Two side by side</h3>
-        <p>Any two sessions can be open next to each other, from any projects. Closing a column leaves its session running.</p>
+        <h3>Groups</h3>
+        <p>Projects sit under named labels. Fold a group away, or keep its project names out of notifications.</p>
       </li>
       <li>
         <h3>A branch per session</h3>
-        <p>In a git repository each agent session you start gets its own worktree and branch, so two agents never edit the same checkout, plus ten ports for a dev server.</p>
+        <p>In a git repository each agent session gets its own worktree and branch, so two agents never edit the same checkout, plus ten ports for a dev server.</p>
       </li>
       <li>
         <h3>Diff</h3>
-        <p>A session's changes against its base branch, uncommitted and untracked files included, in its column in place of its terminal.</p>
+        <p>The project's changes against its base branch, uncommitted and untracked files included, in a pane next to the agents that made them.</p>
       </li>
       <li>
         <h3>Hand an answer over</h3>
-        <p>A session's last answer goes to the agent in the other column, onto its input line; you press Enter.</p>
+        <p>A session's last answer goes to another agent on screen, onto its input line; you press Enter.</p>
       </li>
       <li>
         <h3>Limits</h3>
@@ -175,7 +175,7 @@
     <div class="head center">
       <p class="label"><span class="dot running"></span> One agent working through others</p>
       <h2 id="lead-title">An agent can open sessions of its own. You still see each one.</h2>
-      <p>An agent in a session can hand other sessions a task, wait for their turn to end, read the answer and close them. Its row in the queue counts them and unfolds to show each one's status, and a question meant for you still reaches you.</p>
+      <p>An agent in a pane can hand other sessions a task, wait for their turn to end, read the answer and close them. Each of those sessions is a row in the rail with a status you can see, and a question meant for you still reaches you.</p>
     </div>
 
     <figure class="media r-wide section-media" data-video-slot="fleet">
@@ -187,7 +187,7 @@
           alt="Splitlane with one project in a two-by-two grid. In the rail a session named plan carries the count 4, and a bracket in the margin joins it to the four sessions it opened: tests, api-docs, lint and fixtures. The api-docs pane shows a permission prompt and its header reads 'waiting for you'.">
       </picture>
     </figure>
-    <p class="caption">One session and the four it opened. One is working, one is waiting for you. Taken before version 0.6, when sessions were panes.</p>
+    <p class="caption">One session and the four it opened. One is working, one is waiting for you.</p>
 
     <ul class="facts">
       <li>
@@ -196,7 +196,7 @@
       </li>
       <li>
         <h3>A session you opened is yours</h3>
-        <p>When an agent wants to send to one, nothing is written until you allow it, in that agent's own column.</p>
+        <p>When an agent wants to send to one, nothing is written until you allow it, in that agent's own pane.</p>
       </li>
       <li>
         <h3>What an agent typed says so</h3>
@@ -211,10 +211,9 @@
     <div class="head">
       <p class="label"><span class="dot running"></span> Sessions outlive the window</p>
       <h2 id="host-title">Close the window. The agents keep working.</h2>
-      <p>On macOS and Linux the terminals run in a separate process, the session host. Closing the window, an update or a crash of the window leaves every agent working, and the next start shows each one in the Overview again.</p>
+      <p>On macOS and Linux the terminals run in a separate process, the session host. Closing the window, an update or a crash of the window leaves every agent working, and the next start shows each one in its pane again.</p>
       <p>Where a session does end, its conversation resumes on the next launch; a turn that was running does not. On Windows the sessions still live in the window's process.</p>
       <p><code>Running</code> (<kbd>⌥⌘P</kbd>) lists every agent and every command running in a shell, and stops the ones you mark.</p>
-      <p>The clip was recorded before version 0.6, when sessions were panes.</p>
     </div>
     <figure class="media r-desktop" data-video-slot="host">
       <video data-autoplay muted loop playsinline controls preload="none"
@@ -285,7 +284,7 @@
         <tr><th scope="col">Tool</th><th scope="col">Where the agents run</th><th scope="col">How it learns an agent needs you</th><th scope="col">Platforms</th></tr>
       </thead>
       <tbody>
-        <tr class="ours"><th scope="row">Splitlane</th><td data-label="Where the agents run">Terminals in a desktop app, one queue of every session, one git worktree per agent session</td><td data-label="How it learns an agent needs you">The agent's own session records for Claude Code and Codex, hooks for eight more; for the rest, only whether the process is alive</td><td data-label="Platforms">macOS, Linux; Windows from source</td></tr>
+        <tr class="ours"><th scope="row">Splitlane</th><td data-label="Where the agents run">Terminal panes in a desktop app, one git worktree per agent session</td><td data-label="How it learns an agent needs you">The agent's own session records for Claude Code and Codex, hooks for eight more; for the rest, only whether the process is alive</td><td data-label="Platforms">macOS, Linux; Windows from source</td></tr>
         <tr><th scope="row">herdr</th><td data-label="Where the agents run">Panes inside the terminal you already use</td><td data-label="How it learns an agent needs you">Rules matched against what the agent draws on screen; hooks or the agent's own reports for some agents</td><td data-label="Platforms">Linux, macOS, Windows</td></tr>
         <tr><th scope="row">cmux</th><td data-label="Where the agents run">Terminal panes in a native macOS app</td><td data-label="How it learns an agent needs you">Terminal notification sequences, a <code>cmux notify</code> command and hooks it installs</td><td data-label="Platforms">macOS</td></tr>
         <tr><th scope="row">Conductor</th><td data-label="Where the agents run">Its own chat interface, one git worktree per workspace</td><td data-label="How it learns an agent needs you">Its documentation does not say</td><td data-label="Platforms">macOS; no new sign-ups since November 2026</td></tr>

@@ -18,26 +18,43 @@ Macs are built from source, as described in [Installation](installation.md).
   your projects; each one expands to the sessions running in it. Add one with
   `⌘⇧O` (`Ctrl+Shift+O` on Linux and Windows), switch with `⌘1`-`⌘9`
   (`Ctrl+1`-`Ctrl+9`).
-- **The Overview.** Every session in every project is a row in one list,
-  sorted by what it needs from you. Select a row and its session opens in a
-  column beside the list; two can show side by side. See
-  [Layouts](layouts.md).
-- **A column** shows the session's terminal, or in its place the session's
-  diff or a file; the Files tree opens beside it.
-- **New sessions** start from the `+` beside the list's search field.
+- **Panes.** The active project's content area holds up to four panes, arranged
+  as a row, a column or a 2x2 grid. See [Layouts](layouts.md).
+- **Surfaces.** A pane shows one thing at a time: an agent session, a shell,
+  the project's diff, or a file.
+- **The launcher.** A pane that holds nothing shows a filtered list: agents
+  found on your `PATH`, this project's sessions that are not in a pane, and its
+  past sessions on disk. You choose what goes into the pane from inside it.
 
-### New projects
+### Project groups
 
-**New project** at the bottom of the rail, or `⌘⇧O`, opens a folder as a
-project. Project groups made in earlier versions are no longer shown or used:
-the Overview lists sessions by project, and their names show in the Overview
-and in notifications whatever a group once kept private.
+Projects can be grouped under a named label in the rail. Groups are optional:
+without one the rail looks as it always has, and there is nothing to turn on.
 
-Right-click a project in the rail for its menu: a new agent session or
-shell in it, resume a session, rename it, switch its branch, run its preset,
-reveal its folder or copy its path, what `⌘N` starts in it, whether new
-sessions get their own branch, and **Close Project**, which asks first and
-stops its sessions. General has no menu.
+- **Make one** from a project's context menu: **Add to group ▸ → New group…**.
+  The group appears at once with the project in it, and you type its name in
+  the label itself (`⏎` creates, `esc` cancels). Typing the name of an existing
+  group adds the project to that group instead.
+- **Move projects** with the same submenu, or by dragging: onto a label (the
+  project goes to the end of the group), between the members of a group, or
+  among the projects without one. Drag a label to move the whole group.
+- **Fold a group** by clicking its label. A folded group shows what its
+  sessions are doing - `1 failed`, `2 waiting`, `1 running`, `3 finished` - or
+  how many projects it holds when nothing is happening. Folding only hides
+  rows; notifications and Activity are unchanged.
+- **Keep names private**, in the label's menu, keeps the names of the group's
+  projects and sessions out of Activity and desktop notifications. Both then
+  name only the group, for example *A session failed in Personal*. The names
+  still show in the rail when the group is open, and in `⌘K` when you search
+  for them.
+- **Ungroup**, in the label's menu, moves the group's projects back to the
+  projects without a group, in their order. A group disappears when its last
+  project leaves it.
+
+A clicked label takes the keyboard: `←` folds it, `→` opens it and `⏎` renames
+it. In `⌘K` a session's group is shown beside its project, and searching for a
+group's name lists its sessions. Going to a session in a folded group - from
+`⌘K`, Activity or `⌥⇥` - opens the group.
 
 When Splitlane is started from a terminal, the current directory opens as a
 project. Started from the desktop with nothing to restore, it shows a welcome
@@ -68,96 +85,15 @@ got to when its title only says where it started.
 A run that finished while you were not looking stays marked until its pane is
 on screen. `⌥⇥` (`Ctrl+Shift+J`) jumps to the next session waiting for you.
 
-The chip in the title bar is there whenever an agent session is open. It sums
-up what your agents are doing - `1 failed · 2 waiting · 3 running`, each part
-with its own dot - and only failed and waiting sessions make it stand out. In
-a narrow window the words become numbers, and then the running count goes;
-failed and waiting always stay. A click opens the Overview.
-
-The **Overview** (`⌘⇧K`, `Ctrl+Shift+K` on Linux and Windows, or
-**Window > Overview** on macOS) is one queue of every session in every
-project, and where Splitlane opens: it is the only place sessions are shown.
-It takes the whole window beside the rail:
-
-- **Needs you** - sessions waiting for an answer and runs that failed, the
-  oldest first, with the question when the agent says it.
-- **Finished** - sessions whose turn ended, the latest first: in bold while
-  nobody has looked at the result, and quieter once it has been read. A
-  read session stays here for 30 minutes after its turn ended or after it
-  was last open in a column, whichever is later, so the sessions you are
-  working with do not sink into Idle; `×` on its row moves it to Idle now.
-- **Working** - sessions at work, in the rail's order, shells running a
-  command, which say what they run, and agents idle beside a command they
-  left running in the background (`idle · 1 shell`), which wake when it
-  ends. A session that opened
-  others carries them on one row - `5 sessions · 3 working · 1 waiting` - and
-  its arrow shows them; one of them waiting for you is also in Needs you,
-  marked `opened by` its opener.
-- **Idle** - folded behind a count. A session idle for more than a day leaves
-  the Overview; it is still in its project.
-
-`↑` and `↓` select a session; the selected one stays where it is while the
-pointer is on the list or the arrows walk it, even when its state changes,
-and takes its place by its state once you are back in a terminal. Resting the pointer on a row
-shows the last lines of its screen in a card over the list, or a waiting
-session's whole question and its choices, without selecting it or moving
-the rows below. A selected Claude Code session
-waiting on a permission prompt shows its choices as buttons with their
-digits; a click or the digit on the keyboard answers it, as the phone does.
-A choice that stops the agent asking - `don't ask again`, `always allow`,
-`allow all edits`, or any yes that says more than `Yes` - is left to the
-terminal, and a choice that asks you what to do instead
-puts the keyboard in the session's terminal, where you type it. Other agents'
-questions say `waiting for input` and are answered in their terminal. Selecting a finished session
-marks it read. The right side is the selected session's own terminal - you can
-type into it, scroll it and select from it as in its pane - with what you
-last asked it and its branch - for a session that opened others, the
-sessions it opened instead of the branch, each a click away - with **Review diff**, and **Stop** while a
-Claude Code turn runs. **Review diff** shows the session's changes in its
-column, in the terminal's place, and **Terminal** in the header brings the
-terminal back. `⏎` or a double click on a row opens it in the column
-and puts the keyboard in its terminal. While the Overview is open, a session
-reached any other way - a click in the sidebar, `⌥⇥`, a notification, the
-palette, `splitlane focus` - opens there too, rather than in its project's
-panes. Two
-sessions can be open side by side, from any projects: `⌘`-click a row, or
-press `⌘⏎` (`Ctrl+Enter` on Linux and Windows) on the row the arrows brought
-you to, and it opens beside the one you were in. A click on a row replaces the
-session in the column with the brighter border; a click inside a column makes
-it that one. The `×` in a column's header closes the column, not the session:
-it goes on, and stays in the queue; with none open, the place stays and says
-how to fill it. **Files** in a column's header opens that session's
-files inside its column: the tree of its own directory, its worktree if it
-has one, so two sessions side by side each show their own. A file picked
-there shows in the column, in the terminal's place, with the tree still
-beside it; **Terminal** brings the session back. `Files` again or `Esc`
-closes the tree, and so does closing the column. A row can also be dragged onto the sessions: with
-one open, drop it on most of the column to replace it or on its right part to
-open it beside; with two, drop it on the one to replace. A small frame on a
-row says which column its session is open in. Drag the grip between the queue and the sessions,
-or between two sessions, to share the room differently; the Overview opens
-the way you left it, after a restart too - open, with the same sessions
-side by side, if it was open when you quit. **Go to project or session** at the head of the queue, or `⌘K`, finds
-any session by name, project or group; picked while the Overview is open it
-opens on the right, beside the one you are in with `⌘⏎` or a `⌘`-click. The menu
-above the queue shows one group or one project. The **+** beside it (also
-`⌘N` while the Overview is open) starts a session: pick the project - the
-one the menu shows, or the selected row's, is already picked - and the
-agent - or `Terminal`, for a shell with no agent and the command to run in
-it, if any - type what it should do if you like, and press `⏎`. The session starts
-without taking a pane and is selected, so you are looking at it at once.
-While the Overview is open
-the rail lists only the projects with something going on; a click on one
-shows its sessions in the queue, as picking it in the filter does, and so
-does switching project with its shortcut. `⌘⇧K` brings the keyboard back to
-the queue. Settings open over the Overview, and closing them returns to it.
-
-**General** is the project for a session that belongs to no project: a
-question, a quick script. Splitlane makes its folder, `~/Splitlane/general`,
-the first time it starts, and General is always the last row of the rail,
-under every group. It is not your home folder on purpose: an agent started
-there could read everything you have. If you close General, it comes back the
-next time Splitlane starts.
+The **Activity** chip in the title bar is there whenever an agent session is
+open. It sums up what your agents are doing - `1 failed · 2 waiting ·
+3 running`, each part with its own dot - and only failed and waiting sessions
+make it stand out. In a narrow window the words become numbers, and then the
+running count goes; failed and waiting always stay. A click opens the list:
+failed runs, sessions waiting for you, runs that finished while you were away,
+and last, under a quieter heading, the sessions that are running, with their
+project and how long the current turn has run. Choosing a row takes you to
+that session and closes the list.
 
 **Active only**, in the rail's `PROJECTS` row, hides the sessions nothing is happening in. It keeps the sessions
 that are running, waiting, failed, finished and unread, or idle with a shell
@@ -184,7 +120,8 @@ own project when no pane is open). `Space` marks rows and
 `⌘⌫` (`Ctrl+Backspace`) closes the marked ones, or the one under the cursor,
 after one question: a command is stopped and its pane keeps the output, an
 agent session is closed as the rail's Delete closes it, and a session with no
-pane is ended.
+pane is ended. When commands are running, the last line of the Activity list
+says how many and opens the sheet.
 
 You answer an agent in its own terminal. Any other CLI runs in an ordinary shell
 pane.
@@ -396,7 +333,7 @@ in CI but have had less hands-on use.
 ## More
 
 - [Installation](installation.md) - building from source on each platform
-- [Layouts](layouts.md) - the Overview's columns, layout files, restore
+- [Layouts](layouts.md) - projects, panes, the three forms, the launcher
 - [Keybindings](keybindings.md) - every default shortcut and how to change it
 - [Review](review.md) - the diff surface
 - [Settings](settings.md) and [Themes](themes.md)

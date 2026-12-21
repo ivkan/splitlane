@@ -89,12 +89,43 @@ impl LayoutTree {
         self.any_leaf(&mut |p| p == pane)
     }
 
+    /// Set all split ratios to equal values at every level of the tree.
+    /// Each container's children get `1.0 / n` where `n` is the child count.
+    /// The last child absorbs floating-point remainder to ensure exact sum of 1.0.
+    /// Leaf nodes are unchanged. No-op on a single-pane or zoomed workspace.
+    /// Mutates interior state via `Rc<Cell<f32>>` ratios.
+    pub fn equalize_ratios(&self) {
+        if let LayoutTree::Container { children, .. } = self {
+            let n = children.len();
+            let equal = 1.0 / n as f32;
+            for (i, child) in children.iter().enumerate() {
+                if i == n - 1 {
+                    // Last child absorbs rounding error
+                    child.ratio.set(1.0 - equal * (n - 1) as f32);
+                } else {
+                    child.ratio.set(equal);
+                }
+                child.node.equalize_ratios();
+            }
+        }
+    }
+
     /// Return the first (leftmost/topmost) leaf entity without focusing it.
     pub fn first_leaf(&self) -> Option<Entity<Pane>> {
         match self {
             LayoutTree::Leaf(pane) => Some(pane.clone()),
             LayoutTree::Container { children, .. } => {
                 children.first().and_then(|c| c.node.first_leaf())
+            }
+        }
+    }
+
+    /// Return the last (rightmost/bottommost) leaf entity without focusing it.
+    pub fn last_leaf(&self) -> Option<Entity<Pane>> {
+        match self {
+            LayoutTree::Leaf(pane) => Some(pane.clone()),
+            LayoutTree::Container { children, .. } => {
+                children.last().and_then(|c| c.node.last_leaf())
             }
         }
     }

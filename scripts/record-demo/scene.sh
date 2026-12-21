@@ -128,14 +128,12 @@ def agent(surface_id, slot, title, tag, session_id, named=False):
 if scene == "fleet":
     surfaces = [agent(2, 0, "plan", "claude_code", str(uuid.uuid4()), named=True)]
 else:
-    # Named, because the Overview lists sessions by name: three rows reading
-    # "Claude Code" say nothing about which is which.
-    middle = (agent(3, 1, "parse-notes", "codex", None, named=True) if codex
-              else agent(3, 1, "parse-notes", "claude_code", str(uuid.uuid4()), named=True))
+    middle = (agent(3, 1, "Codex", "codex", None) if codex
+              else agent(3, 1, "Claude Code", "claude_code", str(uuid.uuid4())))
     surfaces = [
-        agent(2, 0, "json-export", "claude_code", str(uuid.uuid4()), named=True),
+        agent(2, 0, "Claude Code", "claude_code", str(uuid.uuid4())),
         middle,
-        agent(4, 2, "tests", "claude_code", str(uuid.uuid4()), named=True),
+        agent(4, 2, "Claude Code", "claude_code", str(uuid.uuid4())),
     ]
 leaf = lambda s: {"type": "pane", "surfaces": [{"surface_type": "agent", "surface_id": s["id"]}]}
 
@@ -147,15 +145,9 @@ def neighbour(pid, title, group):
     os.makedirs(cwd, exist_ok=True)
     return {"id": pid, "title": title, "cwd": cwd, "is_expanded": False, "group": group}
 
-# The Overview opens as it was left: the test run on the left, the export
-# beside it. The fleet scene's lead opens its sessions itself.
-overview = ({"open": True} if scene == "fleet"
-            else {"open": True, "columns": [4, 2], "current": 0})
-
 json.dump({
     "version": 2,
     "active_workspace": 0,
-    "overview": overview,
     "groups": [
         {"id": 1, "name": "Work"},
         {"id": 2, "name": "Side projects", "collapsed": True},
@@ -327,13 +319,8 @@ ALLOW='"Read", "Edit", "Write", "Glob", "Grep"'
 # older settings. `echo` too: the lead likes to chain `; echo "EXIT $?"` to
 # each command, and a prompt about that is not the one the clip is about.
 [[ "$SCENE" == fleet ]] && ALLOW="$ALLOW, \"Bash(splitlane *)\", \"Bash(splitlane:*)\", \"Bash(echo *)\""
-# DEMO_CLAUDE_MODEL pins the agents' model (the stills use haiku): a few
-# turns of a demo are not worth the account's default model.
-MODEL_SETTING=""
-[[ -n "${DEMO_CLAUDE_MODEL:-}" ]] && MODEL_SETTING="\"model\": \"$DEMO_CLAUDE_MODEL\","
 cat >"$DEMO_HOME/.claude/settings.json" <<EOF
 {
-  $MODEL_SETTING
   "permissions": {
     "defaultMode": "default",
     "allow": [$ALLOW]

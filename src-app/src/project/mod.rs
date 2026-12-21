@@ -481,13 +481,6 @@ pub struct Thread {
     /// serialisation either, and that is a symptom of the same fact rather than
     /// the reason.)
     pub finished_unseen: Option<FinishedMark>,
-    /// When this surface's agent last ended a turn that was news to the
-    /// person, seen or not. Keeps a session in the Overview's Finished for a
-    /// while after you read it, so the one you were working with does not
-    /// sink into Idle at once ([`crate::app::overview::model::RECENT_SECS`]).
-    /// `None` once it is put away with the row's `×`. Transient, as the mark
-    /// beside it is.
-    pub turn_ended_at: Option<std::time::Instant>,
     /// When the state detector's most recent reading for this thread was
     /// **taken**, or `None` when it had nothing to say. Also who owns
     /// [`Self::status`].
@@ -553,10 +546,6 @@ pub struct Thread {
     /// agent: a session file created inside it may be this surface's even
     /// after it was closed. Transient.
     pub agent_seen_secs: Option<i64>,
-    /// When this surface was last on screen in an Overview column, Unix
-    /// seconds; kept in the session file as `shown_at`. Idle's order counts
-    /// it as use. See [`crate::app::overview::model::quiet_for`].
-    pub shown_secs: Option<i64>,
     /// A shell surface in which the per-pane scan last found an agent
     /// running: one a person started by hand. Such a shell counts as an
     /// agent session when the app is left, and an idle shell does not.
@@ -676,7 +665,6 @@ impl Thread {
             last_compaction: None,
             compactions_seen: 0,
             finished_unseen: None,
-            turn_ended_at: None,
             detector_read_at: None,
             hook_has_spoken: false,
             opening_prompt_key: None,
@@ -684,7 +672,6 @@ impl Thread {
             // restamps it.
             launched_at_secs: Some(now_unix_secs()),
             agent_seen_secs: None,
-            shown_secs: None,
             shell_runs_agent: false,
             running_commands: Vec::new(),
             commands_read_secs: None,
@@ -801,7 +788,6 @@ impl Thread {
             last_compaction: None,
             compactions_seen: 0,
             finished_unseen: None,
-            turn_ended_at: None,
             detector_read_at: None,
             hook_has_spoken: false,
             opening_prompt_key: None,
@@ -809,7 +795,6 @@ impl Thread {
             // restamps it.
             launched_at_secs: Some(now_unix_secs()),
             agent_seen_secs: None,
-            shown_secs: None,
             shell_runs_agent: false,
             running_commands: Vec::new(),
             commands_read_secs: None,
@@ -883,7 +868,6 @@ pub fn thread_to_surface(t: &Thread, slot: Option<usize>) -> ProjectSurface {
             host_session: t.host_session.clone(),
             transcript_cwd: t.transcript_cwd.clone(),
             idle_since: t.idle_since_secs(),
-            shown_at: t.shown_secs,
         }),
     }
 }
@@ -1032,17 +1016,11 @@ pub fn thread_from_surface(s: &ProjectSurface) -> Option<Thread> {
         title_user_set: payload.title_user_set,
         title_from_process: false,
         finished_unseen: None,
-        turn_ended_at: None,
         detector_read_at: None,
         hook_has_spoken: false,
         opening_prompt_key: None,
         launched_at_secs: None,
         agent_seen_secs: None,
-        // The same check as `idle_since`: a date from the future or before
-        // 1970 is not evidence of anything.
-        shown_secs: payload
-            .shown_at
-            .filter(|at| (1..=now_unix_secs()).contains(at)),
         shell_runs_agent: false,
         running_commands: Vec::new(),
         commands_read_secs: None,
@@ -1480,7 +1458,6 @@ mod tests {
                 host_session: None,
                 transcript_cwd: None,
                 idle_since: None,
-                shown_at: None,
             }),
         }
     }
@@ -1519,7 +1496,6 @@ mod tests {
             rail_width: None,
             files_width: None,
             rail_active_only: false,
-            overview: None,
             groups: Vec::new(),
         };
         assert_eq!(
@@ -1789,7 +1765,6 @@ mod tests {
             rail_width: None,
             files_width: None,
             rail_active_only: false,
-            overview: None,
             groups: Vec::new(),
         };
         assert_eq!(max_persisted_id(&session), 9_000_000);

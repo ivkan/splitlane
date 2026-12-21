@@ -1,7 +1,7 @@
 //! The Running sheet (`⌥⌘P`): everything that is at work, to look over and
 //! tidy up.
 //!
-//! The Overview answers "who needs me"; this answers "what is running at all" -
+//! Activity answers "who needs me"; this answers "what is running at all" -
 //! before quitting, or when the rail has grown past the screen. It lists the
 //! agent sessions with a terminal behind them, every command running in a
 //! shell ([`crate::running_commands`]), and the sessions the session host
@@ -12,7 +12,8 @@
 //! what is typed, rows grouped by project in the rail's order and never
 //! re-sorted, so a row does not move under the pointer as times tick. There
 //! is no standing button for it. It is reached by its chord, from the
-//! palette and from the Window menu.
+//! palette and the Window menu, and from the last line of the Activity list
+//! when commands are running.
 //!
 //! **What closing a row does depends on what the row is.** A command is
 //! stopped: its process group gets `SIGTERM` (the process itself on
@@ -932,7 +933,7 @@ impl SplitlaneApp {
     }
 }
 
-/// The sheet's chord as its header and the held-sessions card write it.
+/// The sheet's chord as the header and Activity's last line write it.
 #[cfg(target_os = "macos")]
 pub(crate) const OPEN_CHORD_LABEL: &str = "⌥⌘P";
 #[cfg(not(target_os = "macos"))]

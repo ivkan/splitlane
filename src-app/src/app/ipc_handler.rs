@@ -664,10 +664,7 @@ pub(crate) fn fire_stalled_notification(
 /// handle keeps the splash's type - so that downcast never matches, and a
 /// deferred focus written with it silently did nothing. The root view itself
 /// has the app's type.
-pub(crate) fn with_app_window(
-    cx: &mut gpui::App,
-    f: impl FnOnce(&mut gpui::Window, &mut gpui::App),
-) {
+fn with_app_window(cx: &mut gpui::App, f: impl FnOnce(&mut gpui::Window, &mut gpui::App)) {
     let mut f = Some(f);
     for handle in cx.windows() {
         let _ = handle.update(cx, |root, window, cx| {
@@ -2684,9 +2681,6 @@ impl SplitlaneApp {
         }
 
         let focus_idx = planned.iter().position(|p| p.focus).unwrap_or(0);
-        let focused_surface = launches
-            .get(focus_idx)
-            .map(|(terminal, _, _)| terminal.entity_id().as_u64());
         let Some(tree) = build_up_layout(preset, panes, focus_idx) else {
             return JsonRpcError::invalid_params("could not build layout from panes").into_value();
         };
@@ -2702,13 +2696,6 @@ impl SplitlaneApp {
         self.workspaces.push(ws);
         let idx = self.workspaces.len() - 1;
         self.activate_workspace_without_window(idx, cx);
-        // The Overview is the only place a session is seen, so the pane the
-        // layout asks to focus opens in its column rather than in a pane
-        // nothing draws.
-        if let Some(surface_id) = focused_surface {
-            let key = self.overview_key_of_terminal(surface_id, cx);
-            self.overview_takes_session(key, cx);
-        }
 
         // Phase 3: launch each agent (typed-ahead into the shell is fine) and
         // schedule the prompt prefill after a bounded readiness wait. The
@@ -2719,10 +2706,6 @@ impl SplitlaneApp {
         let mut surface_ids: Vec<u64> = Vec::with_capacity(launches.len());
         for (i, (terminal, command, prompt)) in launches.into_iter().enumerate() {
             surface_ids.push(terminal.entity_id().as_u64());
-            // A pane starts its process when it is first drawn, and only the
-            // Overview's columns draw: every session the file lists is
-            // started here, or all but the focused one would wait unseen.
-            terminal.update(cx, |view, cx| view.ensure_backend_started(cx));
             if let Some(cmd) = command.filter(|c| !c.is_empty()) {
                 Self::schedule_launch_command(&terminal, cmd, prompt, i, cx);
             } else if let Some(prompt) = prompt.filter(|p| !p.is_empty()) {
@@ -3507,8 +3490,7 @@ impl SplitlaneApp {
                     &order,
                     |index| self.workspaces.get(index).and_then(|ws| ws.group),
                     &self.project_groups,
-                )
-                .with_last(self.general_idx());
+                );
                 let groups: Vec<_> = sections
                     .groups
                     .iter()
@@ -3527,7 +3509,6 @@ impl SplitlaneApp {
                     .iter()
                     .copied()
                     .chain(sections.groups.iter().flat_map(|(_, members)| members.iter().copied()))
-                    .chain(sections.last)
                     .filter_map(|index| Some((index, self.workspaces.get(index)?)))
                     .map(|(index, ws)| {
                         // The shells running a command, after the sessions:
@@ -3729,16 +3710,6 @@ impl SplitlaneApp {
                 else {
                     return serde_json::json!({"error": "Surface not found"});
                 };
-                // The open Overview shows it in its column rather than give
-                // way to the panes.
-                if self.overview_takes_pane_tab(&pane, tab_idx, cx) {
-                    return serde_json::json!({
-                        "focused": true,
-                        "surface_id": sid,
-                        "workspace": ws_idx,
-                        "scope": scope.as_wire(),
-                    });
-                }
                 // Switch workspace + activate the hosting tab synchronously.
                 self.activate_workspace_without_window(ws_idx, cx);
                 pane.update(cx, |p, cx| {
@@ -4977,7 +4948,6 @@ impl SplitlaneApp {
                         && !self.last_message_was_openers(thread_id, cx)
                     {
                         let seen = self.thread_is_seen(thread_id, cx);
-                        self.mark_turn_ended(thread_id);
                         // The row's mark, for the fourteen agents the detector
                         // does not read. Not bounded by the duration floor -
                         // that one governs interruptions, and a word on a row

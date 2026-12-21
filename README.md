@@ -18,12 +18,15 @@
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="assets/images/hero-light.png" />
-  <img src="assets/images/hero-dark.png" alt="Splitlane's Overview with three Claude Code sessions in one project. The queue in the middle lists the session tests under Needs you; on the right, two columns: tests showing Claude Code's permission prompt for npm test, its header reading 'waiting for you', and json-export beside it, finished." width="100%" />
+  <img src="assets/images/hero-dark.png" alt="Splitlane with three Claude Code sessions in one project. The rail on the left lists them under the project, in a group named Work; the right-hand pane shows a permission prompt, its header reads 'waiting for you', and the title bar reads '1 waiting, 1 running'." width="100%" />
 </picture>
-<p align="center"><sub>Three agents in one project. One is asking to run <code>npm test</code>, and the queue puts it first; its terminal is open on the right, beside one that has finished.</sub></p>
+<p align="center"><sub>Three agents in one project. One is working, one has finished, and one is asking to run <code>npm test</code> - the rail, its pane header and the title bar all say so.</sub></p>
+
+https://github.com/user-attachments/assets/8dbb4e22-822f-4928-90e0-1b394e192eb1
 
 Splitlane is a native desktop app for supervising several CLI coding agents at
-once. Every agent runs in a real terminal, exactly as it would in your own. What Splitlane adds is the part a terminal cannot tell you: which
+once. Every agent runs in a real terminal pane, exactly as it would in your own
+terminal. What Splitlane adds is the part a terminal cannot tell you: which
 session is working, which has finished, and which is stopped on a question for
 you - read from the agents themselves, not guessed from terminal activity.
 
@@ -45,11 +48,11 @@ from the best source that agent offers - and the sources are not equal:
 
 - **Claude Code and Codex** are read directly from their own session records -
   Claude Code's status file and transcript, Codex's rollout - plus the process
-  tree under the session. A permission prompt,
+  tree under the pane. A permission prompt,
   a running tool call and a finished turn are told apart from what the agent
   recorded, not from whether the terminal is printing.
 - **Eight more** - Gemini, Cursor, OpenCode, Pi, Hermes Agent, Grok, CodeBuddy
-  and Qoder - report through hooks that a small shim on the session's `PATH`
+  and Qoder - report through hooks that a small shim on the pane's `PATH`
   installs for the length of the session.
 - **The last six** - Copilot, Kiro, Factory, Antigravity, Openclaw and Amp -
   expose no hook surface Splitlane can use. For them it knows only that the
@@ -58,45 +61,38 @@ from the best source that agent offers - and the sources are not equal:
 
 Five words, everywhere a session is listed: `starting`, `running`,
 `waiting for you`, `idle`, `failed`. A finished run you have not looked at yet
-stays marked until it is on screen, so a pile of uncollected results does
+stays marked until its pane is on screen, so a pile of uncollected results does
 not go quiet. You answer an agent in its own terminal; there is no second
 approval UI to keep in sync.
 
 ## What is in the window
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="assets/images/diff-light.png" />
-  <img src="assets/images/diff-dark.png" alt="Splitlane's Overview with two columns: the session tests on the left, and on the right the session json-export's diff of what it changed, with its changed-files list." width="100%" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/images/grid-diff-light.png" />
+  <img src="assets/images/grid-diff-dark.png" alt="Splitlane in a two-by-two grid: three agent panes and the project's diff with its changed-files column." width="100%" />
 </picture>
-<p align="center"><sub>The same project once the export is done: its column shows the diff of what it changed.</sub></p>
+<p align="center"><sub>The same project as a grid of four: the three agents and the diff of what they changed.</sub></p>
 
-- **The Overview.** One queue of every session in every project: what
-  waits for you or failed, oldest first; what finished and is unread or was
-  in use in the last half hour; what is working. The selected session's own terminal is beside the queue,
-  so you answer it there, and a waiting Claude Code permission prompt can be
-  answered from its row with a digit. Two sessions can be open side by side
-  (`⌘`-click or `⌘⏎` opens one beside). `⌥⇥` jumps to the next session
-  waiting for you.
-- **New sessions** start from the Overview's `+`, in any project or in
-  General, the project for work that belongs to none, with any agent on your
-  `PATH` or a plain terminal.
-- **The rail.** The projects, each with what its sessions need from you;
-  picking one narrows the queue to it.
-- **Hand an answer over.** A session's last answer goes to the agent in the
-  other column from the session's menu (`⋯` in its column, or a right-click
-  on its row), onto its input line; you press Enter. `⌘⌥C` copies it
-  instead.
+- **Panes.** A project's panes are a row, a column, or a grid of four. `⌥\`
+  adds a pane; an empty pane lists the agents on your `PATH`, this project's
+  open sessions and its past sessions, and you pick one inside the pane.
+- **The rail.** One list of projects, each expanding to its sessions with their
+  status. `⌥⇥` jumps to the next session waiting for you.
+- **Groups.** Projects can sit under named labels in the rail. Fold a group
+  away, or keep its project names out of notifications.
+- **Hand an answer over.** A session's last answer goes to another agent on
+  screen from the pane's menu, onto its input line; you press Enter. `⌘⌥C`
+  copies it instead.
 - **A branch per session.** In a git repository each agent session you start
   gets its own worktree and branch, so two agents never edit the same
   checkout, plus ten ports for a dev server. Closing a session whose
   branch holds work asks whether to keep the branch; deleting it saves a
   snapshot for 30 days first. One switch per project turns this off. See
   [Starting work](docs/user/index.md#starting-work).
-- **Diff.** A session's changes against its base branch, uncommitted and
+- **Diff.** A project's changes against its base branch, uncommitted and
   untracked files included, with a file list, a filter and a revision picker,
-  in its column in place of its terminal (`⌘D`, or `Review diff`).
-- **Files.** A tree of the session's directory with git change marks, beside
-  its terminal (`⌘B`, or `Files`).
+  in a pane next to the agents that made them.
+- **Files.** A tree of the project with git change marks (`⌘B`).
 - **History.** Past sessions of every open project, in the palette (`⌘K`,
   then `Tab`), found by anything you wrote in a Claude Code or Codex session,
   not only by its name.
@@ -104,25 +100,25 @@ approval UI to keep in sync.
 - **Sessions outlive the window.** On macOS and Linux the terminals run in a
   separate process, the session host, so closing the window, an update or a
   crash of the window leaves every agent working, and the next start shows
-  each one in the Overview again. `Running` (`⌥⌘P`) lists every agent and every
+  each one in its pane again. `Running` (`⌥⌘P`) lists every agent and every
   command running in a shell and stops the ones you mark. Where a session does
   end, its conversation resumes on the next launch; a turn that was running
   does not. On Windows the sessions still live in the window's process.
 - **Notifications** when a session is waiting, has failed, or (optionally) has
   finished - only for sessions you cannot currently see.
-- **Presets.** A saved set of sessions, each with its own directory and
-  agent, started from the Launch pad (`⇧⌘L`) or with `splitlane up`.
+- **Presets.** A saved set of panes, each with its own directory and agent,
+  started from the Launch pad (`⇧⌘L`) or with `splitlane up`.
 - **For agents.** A read-only MCP bridge (`splitlane mcp install`) lets one
-  agent read another session's output, and a local CLI and JSON-RPC socket
+  agent read another pane's output, and a local CLI and JSON-RPC socket
   (`splitlane ls`, `read`, `send`, `wait`, `watch`) script the app. An agent
-  in a session can open sessions of its own and work through them - the next
-  section. A script outside Splitlane can open sessions too and write to the
-  ones it opened; into any other session it types only when you start
-  Splitlane with that switched on.
+  in a pane can open sessions of its own and work through them - the next
+  section. A script outside a pane can open sessions too and write to the
+  ones it opened; into any other pane it types only when you start Splitlane
+  with that switched on.
 
 Supported agents: Claude Code, Codex, OpenCode, Gemini, Cursor, Copilot, Amp,
 Pi, Hermes Agent, Grok, Kiro, Antigravity, CodeBuddy, Factory, Qoder and
-Openclaw. Any other CLI runs in an ordinary shell.
+Openclaw. Any other CLI runs in an ordinary shell pane.
 
 Keys above are macOS; Linux and Windows use `Ctrl`-based equivalents that do
 not collide with readline. The full list is in Settings → Shortcuts and
@@ -130,25 +126,30 @@ not collide with readline. The full list is in Settings → Shortcuts and
 
 ## One agent working through others
 
-An agent in a session can open agent sessions of its own: hand each a task, wait
+An agent in a pane can open agent sessions of its own: hand each a task, wait
 for its turn to end, read the answer, stop it when the plan changes, close it.
 Nothing has to be switched on, because it reaches only what it opened - which
 is no more than it could do by starting a second agent in its own shell. Done
-through Splitlane, each of those sessions is a row in the Overview's queue
-with a status you can see.
+through Splitlane, each of those sessions is a row in the rail with a status
+you can see.
 
-- **You can tell whose a session is.** Each one's row says
-  `opened by <name>`, and the opener's column lists the sessions it opened
-  and where each of them stands.
+<p align="center">
+  <img src="assets/images/orchestration-dark.png" alt="Splitlane with one project in a two-by-two grid. In the rail a session named plan carries the count 4, and a bracket in the margin joins it to the four sessions it opened: tests, api-docs, lint and fixtures. The tests pane is in the middle of a turn, the api-docs pane shows a permission prompt and its header reads 'waiting for you', and each of the three opened panes says 'opened by plan' in its header." width="100%" />
+</p>
+<p align="center"><sub>One session and the four it opened. One is working, one is waiting for you.</sub></p>
+
+- **You can tell whose a session is.** Sessions sit under the one that opened
+  them, joined by a bracket in the margin. The opener's row counts them, and
+  the count folds them away; folded, the row says what they are doing. Each
+  one's pane says `opened by <name>`.
 - **Eight at most, two levels deep.** A session that was opened by another
   may open sessions of its own, and those open none. The eight are shared by
   everything under the session you opened, and each works in its opener's
   worktree.
 - **A session you opened is yours.** When an agent sends to one, nothing is
-  written and you are asked, in that agent's column in the Overview: `plan
-  wants to send messages to api`, with `Allow` and `Don't allow`. Your answer
-  holds for that pair of sessions until you quit. `Stop plan driving`, in the
-  session's menu, takes it back, and an agent never closes a session you
+  written and you are asked, in that agent's own pane: `plan wants to send
+  messages to api`. Your answer holds for that pair of sessions until you quit.
+  `Stop plan driving` takes it back, and an agent never closes a session you
   opened.
 - **An agent closes only what it opened**, and what those sessions opened.
   Even then, a session in the middle of a turn, or waiting for a person,
@@ -168,8 +169,8 @@ with a status you can see.
   [Troubleshooting](docs/user/troubleshooting.md#log-files).
 
 Splitlane writes a skill that teaches Claude Code and Codex these commands
-each time it starts, so there is nothing to install first: ask an agent in
-Splitlane to open a session. Settings → Agents → Fleet skill turns
+each time it starts, so there is nothing to install first: ask an agent in a
+pane to open a session in Splitlane. Settings → Agents → Fleet skill turns
 that off. The commands and their exit codes are in
 [Scripting](docs/user/scripting.md#coordinating-agents-from-a-lead-agent).
 
@@ -229,7 +230,7 @@ and stopped taking new users.
 
 | | Where the agents run | How it learns an agent needs you | Platforms | License |
 |---|---|---|---|---|
-| Splitlane | Terminals in a desktop app, one queue of every session, one git worktree per agent session | The agent's own session records for Claude Code and Codex, hooks for eight more; for the rest, only whether the process is alive | macOS, Linux; Windows from source | GPL-3.0-or-later |
+| Splitlane | Terminal panes in a desktop app, one git worktree per agent session | The agent's own session records for Claude Code and Codex, hooks for eight more; for the rest, only whether the process is alive | macOS, Linux; Windows from source | GPL-3.0-or-later |
 | [herdr](https://github.com/herdrdev/herdr) | Panes inside the terminal you already use | Rules matched against what the agent draws on screen; hooks or the agent's own reports for some agents | Linux, macOS, Windows | Apache-2.0 |
 | [cmux](https://github.com/manaflow-ai/cmux) | Terminal panes in a native macOS app | Terminal notification sequences, a `cmux notify` command and hooks it installs | macOS | GPL-3.0-or-later |
 | [Conductor](https://www.conductor.build) | Its own chat interface, one git worktree per workspace | Its documentation does not say | macOS; no new sign-ups since November 2026 | Closed source |
@@ -237,7 +238,7 @@ and stopped taking new users.
 The third column is the one Splitlane was built around. A permission prompt and
 an idle prompt can look alike on screen, and an agent's interface changes from
 one release to the next. Claude Code and Codex each keep a record of their own
-session, so Splitlane reads that record and the process tree under the session,
+session, so Splitlane reads that record and the process tree under the pane,
 and leaves the screen out of it. Here's the catch: that works for exactly two
 agents, and each has to be checked again when its record format changes. herdr
 reports state for more agents than Splitlane does.
@@ -262,17 +263,17 @@ Where Splitlane goes a different way on purpose:
 
 - Agents run in ordinary terminals, the same as outside the app. Conductor
   puts them in its own chat interface and keeps its terminal mode experimental.
-- herdr and cmux both give agents an API that can send input to another session.
+- herdr and cmux both give agents an API that can send input to another pane.
   In Splitlane the MCP bridge can only read. An agent types into the sessions
   it opened itself, and into one you opened only after you allow it; typing
-  into any other session stays off until you start Splitlane with it switched on.
+  into any other pane stays off until you start Splitlane with it switched on.
 - The diff of what the agents changed and the project's file tree are in the
   same window.
 
 If you work inside a terminal or over SSH, herdr or plain tmux will fit better.
 If you already use Conductor, it keeps working for now: the local app gets new
-models and critical fixes until early 2027, and, by its announcement, Conductor
-Cloud went read-only on 13 November and shut down on 20 November 2026. New users can no longer
+models and critical fixes until early 2027, and Conductor Cloud goes read-only
+on 13 November and shuts down on 20 November 2026. New users can no longer
 download it. Splitlane is for a few agents in ordinary terminals on your own
 machine, where the question is which one is waiting.
 
@@ -353,7 +354,7 @@ own accounts, running in ordinary terminals. Splitlane never sends a prompt on
 its own. An agent can send one to a session it opened itself or one of those
 opened, and to a session you opened only after you say it may. A script of
 yours can open a session with a task and write to the sessions it opened;
-into any other session it types only when you start Splitlane with that
+into any other pane it types only when you start Splitlane with that
 switched on. A paired phone
 writes what you type on it, and only into agent sessions.
 
@@ -374,7 +375,7 @@ carries only encrypted messages.
 - [User guide](docs/user/index.md) - installation, layouts, configuration, themes
 - [Scripting](docs/user/scripting.md) - the CLI, `splitlane up` and the JSON-RPC socket
 - [Your phone](docs/user/phone.md) - pairing, what a phone may do, how it is connected
-- [MCP bridge](docs/mcp-bridge.md) - letting agents read other sessions
+- [MCP bridge](docs/mcp-bridge.md) - letting agents read other panes
 - [Troubleshooting](docs/user/troubleshooting.md) - log files and what to put in an issue
 - [Windows notes](docs/WINDOWS.md) - support matrix and caveats
 - [Architecture](ARCHITECTURE.md) and [design decisions](docs/internals/design-decisions.md) - for contributors

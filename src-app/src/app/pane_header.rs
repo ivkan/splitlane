@@ -123,17 +123,12 @@ impl SplitlaneApp {
         }
     }
 
-    /// Note that a turn which was news to the person ended, seen or not.
-    pub(crate) fn mark_turn_ended(&mut self, thread_id: u64) {
-        if let Some(thread) = self.thread_by_id_mut(thread_id) {
-            thread.turn_ended_at = Some(std::time::Instant::now());
-        }
-    }
-
-    /// Clear the mark on every surface the Overview's columns are showing.
+    /// Clear the mark on every surface the active container is showing.
     ///
-    /// Once a frame, from `sync_surface_facts`. It asks the same question as
-    /// `surface_is_seen`, which sets the mark: what is on screen.
+    /// Once a frame, from `sync_surface_facts`. It walks the panes rather than
+    /// the records because the question is "what is on screen", and it reads
+    /// the pane's **active tab** - the same rule `pane_kind` and
+    /// `FocusedSurface` use, because a pane shows one surface at a time.
     fn clear_unseen_marks_on_screen(&mut self, cx: &mut gpui::Context<Self>) {
         // **The same question the mark asked**, and this half was missing: the
         // mark is set when `surface_is_seen` says no, which is `window_active()
@@ -146,10 +141,21 @@ impl SplitlaneApp {
             return;
         }
         let on_screen: Vec<u64> = self
-            .terminals_on_screen(cx)
-            .iter()
-            .filter_map(|view| view.read(cx).agent_thread_id)
-            .collect();
+            .active_workspace()
+            .and_then(|container| container.root.as_ref())
+            .map(|root| {
+                root.collect_leaves()
+                    .iter()
+                    .filter_map(|pane| {
+                        let pane = pane.read(cx);
+                        pane.tabs
+                            .get(pane.selected_idx)
+                            .and_then(crate::pane::TabContent::as_terminal)
+                            .and_then(|view| view.read(cx).agent_thread_id)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         if on_screen.is_empty() {
             return;
         }
@@ -166,7 +172,7 @@ impl SplitlaneApp {
         }
     }
 
-    /// Opening the Overview **lowers** every mark it lists; it does not clear one.
+    /// Opening Activity **lowers** every mark it lists; it does not clear one.
     ///
     /// An earlier version cleared them all here, under "opening the list is
     /// reading it", and the current one keeps exactly half of that: the list

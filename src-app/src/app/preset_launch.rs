@@ -119,8 +119,11 @@ impl SplitlaneApp {
             .and_then(Value::as_array)
             .filter(|panes| !panes.is_empty())
             .ok_or_else(|| "add at least one pane before running".to_string())?;
-        if target_idx >= self.workspaces.len() {
+        let Some(workspace) = self.workspaces.get(target_idx) else {
             return Err("open project workspace no longer exists".to_string());
+        };
+        if workspace.is_zoomed() {
+            return Err("unzoom the project before running the template here".to_string());
         }
         if pane_specs.len() > MAX_PANES {
             return Err(format!("maximum pane count reached ({MAX_PANES})"));
@@ -168,28 +171,6 @@ impl SplitlaneApp {
         let focus_pane = panes.get(focus_idx).cloned();
         let tree = build_up_layout(preset, panes, focus_idx)
             .ok_or_else(|| "could not build layout from panes".to_string())?;
-        // The tree is replaced, and a pane's shell with no record goes with
-        // its pane. Nothing draws panes any more, so they would end unseen:
-        // each is given a record first and keeps running as a session of
-        // its own. A zoomed tree is unzoomed so none is missed.
-        if self.workspaces[target_idx].is_zoomed() {
-            self.workspaces[target_idx].exit_zoom(cx);
-        }
-        let shown: Vec<crate::pane::TabContent> = self.workspaces[target_idx]
-            .root
-            .as_ref()
-            .map(|root| {
-                root.collect_leaves()
-                    .iter()
-                    .flat_map(|pane| pane.read(cx).tabs.clone())
-                    .collect()
-            })
-            .unwrap_or_default();
-        for tab in &shown {
-            if !self.park_displaced_surface(target_idx, tab, cx) {
-                return Err("the project is full: its shells could not be kept".to_string());
-            }
-        }
         if let Some(workspace) = self.workspaces.get_mut(target_idx) {
             workspace.root = Some(tree);
             workspace.saved_layout = None;
@@ -206,17 +187,9 @@ impl SplitlaneApp {
             self.reroot_files_tree(cx);
         }
         if let Some(pane) = focus_pane {
-            // The Overview is the only place a session is seen: the focused
-            // one opens in its column, as with `splitlane up`. A pane that
-            // has no terminal is left to take the keyboard as before.
-            if !self.overview_takes_pane_tab(&pane, 0, cx) {
-                self.pending_pane_focus = Some(pane);
-            }
+            self.pending_pane_focus = Some(pane);
         }
         for (pane_idx, (terminal, command, prompt)) in launches.into_iter().enumerate() {
-            // Started here: only the Overview's columns draw, and a pane
-            // starts its process when it is first drawn.
-            terminal.update(cx, |view, cx| view.ensure_backend_started(cx));
             if let Some(command) = command {
                 Self::schedule_launch_command(&terminal, command, prompt, pane_idx, cx);
             } else if let Some(prompt) = prompt {

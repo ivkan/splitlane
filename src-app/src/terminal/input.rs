@@ -406,6 +406,14 @@ impl TerminalView {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Cancel swap mode on Escape - checked before any other mode handling
+        if crate::SWAP_MODE.load(std::sync::atomic::Ordering::Relaxed)
+            && event.keystroke.key == "escape"
+        {
+            cx.emit(TerminalEvent::CancelSwapMode);
+            return;
+        }
+
         // The find bar owns keyboard input via its focused `TextInput` entity
         // (typing, IME, selection, clipboard); search-scoped action bindings
         // (SearchNext / SearchPrev / DismissSearch / regex / fleet) are

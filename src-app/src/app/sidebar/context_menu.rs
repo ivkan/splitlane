@@ -220,28 +220,23 @@ impl SplitlaneApp {
             .count();
         let preset_rows = usize::from(project_preset.is_some());
         let branch_rows = usize::from(is_git_repo);
-        let worktree_rows = usize::from(
-            self.workspaces
-                .get(idx)
-                .is_some_and(|ws| ws.repo_root.is_some()),
-        );
         let service_rows = services.len();
-        let separator_rows = 5 + worktree_rows + usize::from(service_rows > 0);
-        // Counted, not guessed: this height decides whether the menu is
-        // flipped above the pointer near the window's bottom edge, so an
+        let separator_rows = 5 + usize::from(service_rows > 0);
+        // Counted, not guessed: this height is what decides whether the menu
+        // is flipped above the pointer near the window's bottom edge, so an
         // undercount drops the last rows off the screen. The fixed part is
-        // eight - new agent session, new shell, resume, rename, reveal, copy
-        // path, "always asks" and close project.
+        // nine - new agent session, new shell, resume, rename, reveal, copy
+        // path, custom buttons, close project, and the branch/service header
+        // - and it was written as eight.
         let menu_rows = EDITOR_CONTEXT_MENU_ITEMS.len()
-            + 8
+            + 10
             + preset_rows
             + branch_rows
-            + worktree_rows
             + service_rows
-            // The chord group: one row per installed agent.
-            + installed_agents;
-        // Each row and divider also carries the menu's 1px gap.
-        let menu_height = px(8. + menu_rows as f32 * 29. + separator_rows as f32 * 10.);
+            // The chord group: one row per installed agent, plus "always asks".
+            + installed_agents
+            + 1;
+        let menu_height = px(8. + menu_rows as f32 * 28. + separator_rows as f32 * 9.);
         let menu_pos = clamped_context_menu_position(menu.position, px(248.), menu_height, window);
         // `Add to group ▸` sits under the three creation rows, a divider and
         // `Rename`; its submenu opens level with it. Arithmetic, like the
@@ -255,11 +250,6 @@ impl SplitlaneApp {
             .left(menu_pos.x)
             .top(menu_pos.y)
             .w(px(248.))
-            // As tall as the window, not the shared menu's cap: this menu
-            // outgrew that cap once the chord rows came in, and the row that
-            // fell below the fold was "Close Project" again, reachable only
-            // by scrolling a menu that shows no scrollbar.
-            .max_h(window.viewport_size().height)
             .on_mouse_down_out(cx.listener(move |this, e: &gpui::MouseDownEvent, _, cx| {
                 // The submenu is outside this menu's bounds but part of it.
                 if submenu.is_some_and(|bounds| bounds.contains(&e.position)) {
@@ -314,19 +304,49 @@ impl SplitlaneApp {
             "Rename",
             None,
             ui,
-            cx.listener(move |this, _: &ClickEvent, window, cx| {
+            cx.listener(move |this, _: &ClickEvent, _window, cx| {
                 this.workspace_menu_open = None;
-                // The Overview's rail draws the name field; the old rail's
-                // field, which `begin_workspace_rename` fed, is drawn nowhere.
-                this.begin_agents_rename(
-                    crate::app::agents_sidebar::AgentsRenameTarget::Project { ws_idx: idx },
-                    window,
-                    cx,
-                );
+                this.begin_workspace_rename(idx, cx);
                 cx.stop_propagation();
                 cx.notify();
             }),
         ));
+
+        // `Add to group ▸`, always a submenu, even with no groups yet and one
+        // entry in it: an item has one place, or the hand looks for it in two.
+        context_menu = context_menu.child(
+            select_item("workspace-context-add-to-group", menu.group_submenu, ui)
+                .on_hover(cx.listener(move |this, hovered: &bool, _window, cx| {
+                    if *hovered && let Some(open) = this.workspace_menu_open.as_mut() {
+                        open.group_submenu = true;
+                        cx.notify();
+                    }
+                }))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _window, cx| {
+                    if let Some(open) = this.workspace_menu_open.as_mut() {
+                        open.group_submenu = !open.group_submenu;
+                    }
+                    cx.stop_propagation();
+                    cx.notify();
+                }))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_x_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .text_color(ui.text)
+                        .child("Add to group"),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(tok::text::CAPTION)
+                        .text_color(ui.muted)
+                        .child("\u{25b8}"),
+                ),
+        );
 
         // Switch branch. The branch is a property of the checkout, so its
         // picker hangs off the container's own menu. It used to be reachable
@@ -449,6 +469,18 @@ impl SplitlaneApp {
             ui,
             cx.listener(move |this, _: &ClickEvent, _window, cx| {
                 this.copy_workspace_path(idx, cx);
+                cx.stop_propagation();
+            }),
+        ));
+
+        // Manage Custom Buttons - opens the per-workspace button editor modal.
+        context_menu = context_menu.child(self.render_select_menu_item(
+            "workspace-context-custom-buttons".into(),
+            "Manage Custom Buttons…",
+            None,
+            ui,
+            cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.open_custom_buttons_modal(idx, window, cx);
                 cx.stop_propagation();
             }),
         ));
@@ -1249,14 +1281,18 @@ impl SplitlaneApp {
             "Close pane",
             None,
             ui,
-            // The same close as the header's `\u{d7}`.
+            // The same close as the header's `\u{d7}`, undo record and all.
+            // It used to go through `close_tab_at`, which drops the pane by a
+            // different route - one that records no undo - so the two doors to
+            // one action disagreed about whether it could be taken back.
             cx.listener(move |this, _: &ClickEvent, _window, cx| {
                 this.tab_menu_open = None;
-                if this
+                if let Some(ws_idx) = this
                     .workspaces
                     .iter()
-                    .any(|ws| ws.contains_pane(&source_for_close))
+                    .position(|ws| ws.contains_pane(&source_for_close))
                 {
+                    this.record_closed_pane(&source_for_close, ws_idx, cx);
                     this.drop_pane_from_layout(&source_for_close, cx);
                 }
                 this.save_session(cx);

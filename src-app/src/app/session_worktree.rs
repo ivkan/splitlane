@@ -170,7 +170,6 @@ impl SplitlaneApp {
             // The project closed while git ran. Its close tore down what it
             // owned, and this was not among it yet.
             self.phone_starts.take_awaiting(thread_id);
-            self.overview_awaiting_worktree.remove(&thread_id);
             self.launcher_worktree_panes.remove(&thread_id);
             if let Ok(made) = made {
                 cx.background_executor()
@@ -198,10 +197,6 @@ impl SplitlaneApp {
                 );
                 if let Some(prompt) = self.phone_starts.take_awaiting(thread_id) {
                     self.start_phone_session_without_branch(thread_id, prompt, &error, cx);
-                    return None;
-                }
-                if let Some(prompt) = self.overview_awaiting_worktree.remove(&thread_id) {
-                    self.start_overview_session_without_branch(thread_id, prompt, &error, cx);
                     return None;
                 }
                 if let Some(thread) = self.workspaces[ws_idx]
@@ -240,7 +235,6 @@ impl SplitlaneApp {
             // The session was closed while git ran: its worktree goes the way
             // a closed session's does.
             self.phone_starts.take_awaiting(thread_id);
-            self.overview_awaiting_worktree.remove(&thread_id);
             self.launcher_worktree_panes.remove(&thread_id);
             self.save_session(cx);
             self.spawn_session_worktree_release(container_id, made, cx);
@@ -251,12 +245,6 @@ impl SplitlaneApp {
         self.save_session(cx);
         // A session a phone started starts where it is, in the rail: the
         // person at the computer did not ask for it to come on screen.
-        // So does one started from the Overview, where it is already the
-        // selected row.
-        if let Some(prompt) = self.overview_awaiting_worktree.remove(&thread_id) {
-            self.start_overview_session_or_drop(thread_id, prompt, cx);
-            return Some(made);
-        }
         match self.phone_starts.take_awaiting(thread_id) {
             Some(prompt) => {
                 self.start_phone_session_or_drop(thread_id, prompt, cx);

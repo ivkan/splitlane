@@ -1,5 +1,7 @@
-//! Worktree collection helpers for the diff view, extracted from
-//! `event_handlers.rs` (code motion only).
+//! Multi-worktree diff open handlers + worktree collection helpers,
+//! extracted from `event_handlers.rs` (code motion only).
+
+use gpui::{AppContext, Context, Window};
 
 use crate::SplitlaneApp;
 
@@ -20,9 +22,35 @@ fn push_unique_worktree(
 }
 
 impl SplitlaneApp {
+    /// Action handler: open the
+    /// multi-worktree diff view for the *active* workspace's repo. A no-op
+    /// when the active workspace has no resolved `repo_root` (not a git repo).
+    pub(crate) fn handle_open_multi_diff(
+        &mut self,
+        _: &crate::app::actions::OpenMultiDiff,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(repo_root) = self
+            .workspaces
+            .get(self.active_idx)
+            .and_then(|ws| ws.repo_root.clone())
+        else {
+            return;
+        };
+        self.open_multi_diff_for_repo(repo_root, window, cx);
+    }
+
+    /// Open a `DiffView` tab seeded with every sibling worktree sharing
+    /// `repo_root`. The tab is hosted in the active workspace's focused pane
+    /// (falling back to its first leaf); the diff content itself is
+    /// repo-scoped, independent of which pane hosts it. Ephemeral - not
+    /// persisted to the session. The seeded worktrees are then filled with
+    /// real diff columns.
     /// Gather the sibling-worktree seed for a repo: one [`crate::diff::DiffWorktree`]
-    /// per open workspace whose `repo_root` matches, for the dedicated Diff mode
-    /// (`rebuild_diff_view`). Pure in-memory read; git metadata was resolved
+    /// per open workspace whose `repo_root` matches. This was extracted from
+    /// `open_multi_diff_for_repo` so the dedicated Diff mode (`rebuild_diff_view`) and the legacy tab path
+    /// share one source of truth. Pure in-memory read; git metadata was resolved
     /// when the workspace was created, so this is safe to call on the main
     /// thread.
     pub(crate) fn collect_diff_worktrees(
@@ -98,6 +126,29 @@ impl SplitlaneApp {
             );
         }
         map.into_values().map(|(group, _)| group).collect()
+    }
+
+    pub(crate) fn open_multi_diff_for_repo(
+        &mut self,
+        repo_root: std::path::PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Gather sibling worktrees across all workspaces sharing this repo.
+        let worktrees = self.collect_diff_worktrees(&repo_root);
+
+        // The pane the screen says is focused - one home for that answer, so
+        // this cannot come to differ from what the border and the rail draw.
+        let Some(target_pane) = self.focused_pane_as_shown(window, cx) else {
+            return;
+        };
+
+        let diff = cx.new(|cx| crate::diff::DiffView::new(repo_root, worktrees, cx));
+        target_pane.update(cx, |pane, cx| {
+            pane.show_diff(diff, cx);
+            cx.notify();
+        });
+        cx.notify();
     }
 }
 

@@ -426,12 +426,9 @@ impl SplitlaneApp {
         }
     }
 
-    /// `beside`: picked with `⌘`, which in the Overview opens a session
-    /// beside the one you are in rather than in its place.
     fn activate_command_palette_row(
         &mut self,
         index: usize,
-        beside: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -466,13 +463,6 @@ impl SplitlaneApp {
             // is both the source of the row and of the factory - so drop the
             // row rather than leave the palette open on a dead press.
             Target::Action(None) => self.close_command_palette(window, cx),
-            // In the Overview a session opens on its right side, where the
-            // Overview's own rows open it, rather than taking the person out
-            // to its pane.
-            Target::Surface(surface_id) if self.overview.is_some() => {
-                self.command_palette = None;
-                self.overview_open_surface(surface_id, beside, window, cx);
-            }
             Target::Surface(surface_id) => {
                 // Focusing the surface supersedes the restore target, so drop
                 // the state without handing focus back to where we came from.
@@ -564,8 +554,7 @@ impl SplitlaneApp {
                 cx.stop_propagation();
             }
             "enter" if len > 0 => {
-                let beside = event.keystroke.modifiers.secondary();
-                self.activate_command_palette_row(selected.min(len - 1), beside, window, cx);
+                self.activate_command_palette_row(selected.min(len - 1), window, cx);
                 cx.stop_propagation();
             }
             "up" if len > 0 => {
@@ -604,11 +593,10 @@ impl SplitlaneApp {
     pub(crate) fn activate_command_palette_row_public(
         &mut self,
         index: usize,
-        beside: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.activate_command_palette_row(index, beside, window, cx);
+        self.activate_command_palette_row(index, window, cx);
     }
 }
 

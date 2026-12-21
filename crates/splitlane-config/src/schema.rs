@@ -42,7 +42,7 @@ pub fn normalize_hex_color(raw: &str) -> Option<String> {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SplitlaneConfig {
-    /// Key-action shortcut mappings (e.g. "ctrl+t" -> "new_shell").
+    /// Key-action shortcut mappings (e.g. "ctrl+t" -> "new_tab").
     pub shortcuts: HashMap<String, String>,
     /// Default shell binary path. `None` uses the system default.
     pub default_shell: Option<String>,
@@ -1698,11 +1698,6 @@ pub struct SessionState {
     /// Absent means off, which is how every session file before it reads.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rail_active_only: bool,
-    /// The Overview as it was left: whether it was open, the sessions open
-    /// on its right, and the sizes its dividers were dragged to. Absent on
-    /// every session file before it, which reads as closed with nothing open.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub overview: Option<OverviewSession>,
     /// The newest plan-limits reading, kept so a relaunch has something to
     /// subtract the next one from.
     ///
@@ -1747,27 +1742,6 @@ pub struct ProjectGroupSession {
     /// of Activity and notifications.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub private: bool,
-}
-
-/// The Overview, as the session file keeps it.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct OverviewSession {
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub open: bool,
-    /// The sessions open on the right, left to right, by surface id. Only
-    /// sessions with a surface record: a plain pane's terminal has no id that
-    /// outlives the process.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub columns: Vec<u64>,
-    /// Which of them was current.
-    #[serde(default)]
-    pub current: usize,
-    /// The queue's width, in pixels, once its divider was dragged.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub queue_width: Option<f32>,
-    /// The left column's share of the room two columns have.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub left_share: Option<f32>,
 }
 
 /// One reading of the plan's usage limits, as the session file keeps it.
@@ -2038,12 +2012,6 @@ pub struct AgentSurface {
     /// before the field existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub idle_since: Option<i64>,
-    /// When the session was last on screen in an Overview column, in Unix
-    /// seconds. Idle sessions are listed by the later of this and
-    /// `idle_since`, so one looked at without a new turn still counts as
-    /// used. Absent when it has never been shown, or for an older file.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub shown_at: Option<i64>,
 }
 
 /// Which session opened another.
@@ -2322,7 +2290,6 @@ pub mod legacy_v1 {
                 host_session: None,
                 transcript_cwd: None,
                 idle_since: None,
-                shown_at: None,
             }),
         }
     }
@@ -2457,7 +2424,6 @@ pub mod legacy_v1 {
             limits_reading: None,
             files_width: None,
             rail_active_only: false,
-            overview: None,
             groups: Vec::new(),
             diff_scope: v1.diff_scope,
         }

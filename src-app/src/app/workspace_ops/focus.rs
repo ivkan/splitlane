@@ -5,8 +5,11 @@
 
 use gpui::{App, Context, Focusable, Window};
 
-use crate::JumpNextWaiting;
 use crate::SplitlaneApp;
+use crate::layout::{FocusDirection, FocusNav};
+use crate::{
+    FocusDown, FocusLeft, FocusPreviousPane, FocusRight, FocusUp, JumpNextWaiting, SWAP_MODE,
+};
 
 /// Which surface takes input right now, named the way the rail names surfaces.
 ///
@@ -31,54 +34,83 @@ pub(crate) enum FocusedSurface {
 }
 
 impl SplitlaneApp {
-    /// Give the keyboard to `pane` - unless nothing draws it. Panes still
-    /// hold the terminals, but only the Overview's columns draw any, and a
-    /// handle no frame draws takes every key and chord with it. So a pane
-    /// whose terminal is not in a column hands the keyboard to the Overview.
-    pub(crate) fn focus_pane_if_shown(
+    pub(crate) fn handle_focus(
         &mut self,
-        pane: &gpui::Entity<crate::pane::Pane>,
+        dir: FocusDirection,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.overview.is_none() {
-            pane.read(cx).focus_handle(cx).focus(window, cx);
+        // When swap mode is active, perform the swap instead of just moving focus
+        if let Some(source) = self.swap_source.take() {
+            SWAP_MODE.store(false, std::sync::atomic::Ordering::Relaxed);
+
+            if let Some(ws) = self.active_workspace()
+                && let Some(root) = &ws.root
+            {
+                // Move focus to find the target pane
+                let moved = matches!(root.focus_in_direction(dir, window, cx), FocusNav::Moved);
+                // focus-exact: focus was just moved by this keystroke, so the
+                // live answer is the whole point - it names where the arrow
+                // landed, which no remembered pane can.
+                if let Some(target) = root.focused_pane(window, cx)
+                    && target != source
+                {
+                    let swapped = if let Some(ws) = self.active_workspace_mut()
+                        && let Some(ref mut root) = ws.root
+                    {
+                        root.swap_panes(&source, &target)
+                    } else {
+                        false
+                    };
+                    if swapped {
+                        source.read(cx).focus_handle(cx).focus(window, cx);
+                    } else {
+                        self.show_toast("Swap source pane is no longer available", cx);
+                    }
+                } else if !moved {
+                    self.show_toast("No pane in that direction", cx);
+                }
+            }
+            self.save_session(cx);
+            cx.notify();
             return;
         }
-        let shown = pane.read(cx).active_terminal_opt().is_some_and(|view| {
-            self.terminals_on_screen(cx)
-                .iter()
-                .any(|on_screen| on_screen.entity_id() == view.entity_id())
-        });
-        if shown {
-            pane.read(cx).focus_handle(cx).focus(window, cx);
-        } else {
-            self.overview_focus.focus(window, cx);
+
+        if let Some(ws) = self.active_workspace()
+            && let Some(root) = &ws.root
+            && !matches!(root.focus_in_direction(dir, window, cx), FocusNav::Moved)
+        {
+            self.show_toast("No pane in that direction", cx);
         }
+        cx.notify();
     }
 
-    /// `focus_pane_if_shown` for a project's first pane.
-    pub(crate) fn focus_first_pane_of(
+    pub(crate) fn handle_focus_left(
         &mut self,
-        ws_idx: usize,
-        window: &mut Window,
+        _: &FocusLeft,
+        w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.overview.is_none() {
-            if let Some(ws) = self.workspaces.get(ws_idx) {
-                ws.focus_first(window, cx);
-            }
-            return;
-        }
-        let first = self
-            .workspaces
-            .get(ws_idx)
-            .and_then(|ws| ws.root.as_ref())
-            .and_then(|root| root.first_leaf());
-        match first {
-            Some(pane) => self.focus_pane_if_shown(&pane, window, cx),
-            None => self.overview_focus.focus(window, cx),
-        }
+        self.handle_focus(FocusDirection::Left, w, cx);
+    }
+    pub(crate) fn handle_focus_right(
+        &mut self,
+        _: &FocusRight,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.handle_focus(FocusDirection::Right, w, cx);
+    }
+    pub(crate) fn handle_focus_up(&mut self, _: &FocusUp, w: &mut Window, cx: &mut Context<Self>) {
+        self.handle_focus(FocusDirection::Up, w, cx);
+    }
+    pub(crate) fn handle_focus_down(
+        &mut self,
+        _: &FocusDown,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.handle_focus(FocusDirection::Down, w, cx);
     }
 
     /// Record which pane holds focus, keeping the one before it.
@@ -200,12 +232,6 @@ impl SplitlaneApp {
     /// container with no panes at all has the empty state instead, which is the
     /// one thing on screen there.
     pub(crate) fn return_focus_to_panes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // With the Overview open no pane is drawn, and its queue is what the
-        // screen shows.
-        if self.overview.is_some() && self.settings_section.is_none() {
-            self.overview_focus.focus(window, cx);
-            return;
-        }
         match self.focused_pane_as_shown(window, cx) {
             Some(pane) => pane.read(cx).focus_handle(cx).focus(window, cx),
             None => self.empty_panes_focus.focus(window, cx),
@@ -241,6 +267,36 @@ impl SplitlaneApp {
             Some(thread_id) => FocusedSurface::Agent { ws_idx, thread_id },
             None => FocusedSurface::Slot { ws_idx, leaf_idx },
         })
+    }
+
+    /// The design's `\u{2303}\u{21e5}`: back to the pane focus came from.
+    ///
+    /// Silent when there is nowhere to go back to - a first pane, a pane that
+    /// has since closed, or a previous pane that now lives in another
+    /// container. A toast would fire on the very first press of a chord whose
+    /// whole point is speed.
+    pub(crate) fn handle_focus_previous_pane(
+        &mut self,
+        _: &FocusPreviousPane,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(previous) = self
+            .focused_pane_before
+            .as_ref()
+            .and_then(|weak| weak.upgrade())
+        else {
+            return;
+        };
+        let still_here = self
+            .active_workspace()
+            .and_then(|ws| ws.root.as_ref())
+            .is_some_and(|root| root.contains_leaf(&previous));
+        if !still_here {
+            return;
+        }
+        previous.read(cx).focus_handle(cx).focus(window, cx);
+        cx.notify();
     }
 
     /// Teleport to the next agent that is

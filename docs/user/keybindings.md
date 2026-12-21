@@ -15,17 +15,28 @@ Shortcuts, where you can give them one.
 The **When** column says where a chord works: *anywhere* in the window, or only
 while a particular kind of surface has keyboard focus.
 
-## Panes
+## Panes and layout
 
-Sessions open in the Overview's columns, and nothing draws panes any more, so
-the pane actions (`split_horizontally`, `split_vertically`, `add_pane`,
-`close_pane`, `undo_close_pane`, `new_tab`, `close_tab`, `focus_left`,
-`focus_right`, `focus_up`, `focus_down`, `focus_previous_pane`, `toggle_zoom`,
-`layout_even_horizontal`, `layout_even_vertical`, `layout_grid`,
-`split_equalize`, `swap_pane`, `open_composer`, `toggle_broadcast_member`,
-`open_broadcast_groups`, `toggle_active_only`, `collapse_rail_group`,
-`expand_rail_group`, `rename_rail_group` and `open_multi_diff`) were removed. A
-`shortcuts` entry that names one of them is skipped with a warning in the log.
+| Action | Description | macOS | Linux / Windows | When |
+| --- | --- | --- | --- | --- |
+| `add_pane` | Add pane | `⌥\` | `Alt+\` | anywhere |
+| `split_vertically` | Add a pane side by side | `⌘⇧E` | `Ctrl+Shift+E` | anywhere |
+| `split_horizontally` | Add a pane stacked | `⌘⇧D` | `Ctrl+Shift+D` | anywhere |
+| `close_pane` | Close pane | `⌘⇧W` | `Ctrl+Shift+W` | anywhere |
+| `undo_close_pane` | Reopen the last closed pane | `⌘⇧T` | `Ctrl+Shift+T` | anywhere |
+| `toggle_zoom` | Zoom the focused pane / restore | `⌘⇧Z` | `Ctrl+Shift+Z` | anywhere |
+| `layout_even_horizontal` | Side by side | `⌘⌥1` | `Ctrl+Alt+1` | anywhere |
+| `layout_even_vertical` | Stacked | `⌘⌥2` | `Ctrl+Alt+2` | anywhere |
+| `layout_grid` | Grid (2x2) | unassigned | unassigned | anywhere |
+| `split_equalize` | Make panes equal size | `⌘⇧=` | `Ctrl+Shift+=` | anywhere |
+| `swap_pane` | Swap: press, then a focus arrow | `⌘⇧S` | `Ctrl+Shift+S` | anywhere |
+| `focus_left` | Focus the pane to the left | `⌥←` | `Alt+Left` | anywhere |
+| `focus_right` | Focus the pane to the right | `⌥→` | `Alt+Right` | anywhere |
+| `focus_up` | Focus the pane above | `⌥↑` | `Alt+Up` | anywhere |
+| `focus_down` | Focus the pane below | `⌥↓` | `Alt+Down` | anywhere |
+| `focus_previous_pane` | Previous pane | `⌃⇥` | `Ctrl+Tab` | anywhere |
+| `new_tab` | New shell in the focused pane, replacing what it shows | `⌘⌥T` | `Ctrl+Alt+T` | anywhere |
+| `close_tab` | Close the focused pane's surface | `⌘W` | `Ctrl+W` | anywhere |
 
 ## Projects
 
@@ -41,18 +52,25 @@ the pane actions (`split_horizontally`, `split_vertically`, `add_pane`,
 | `open_workspace_in_cursor` | Open in Cursor | `⌃⌥C` | `Ctrl+Alt+C` | anywhere |
 | `open_workspace_in_vscode` | Open in VS Code | `⌃⌥V` | `Ctrl+Alt+V` | anywhere |
 | `open_workspace_in_windsurf` | Open in Windsurf | `⌃⌥W` | `Ctrl+Alt+W` | anywhere |
+| `collapse_rail_group` | Fold a project group | `←` | `Left` | a group's label has focus |
+| `expand_rail_group` | Open a project group | `→` | `Right` | a group's label has focus |
+| `rename_rail_group` | Rename a project group | `⏎` | `Enter` | a group's label has focus |
 
 ## Agents and sessions
 
 | Action | Description | macOS | Linux / Windows | When |
 | --- | --- | --- | --- | --- |
-| `new_agent` | New agent session in the active project; in the Overview, asks which project | `⌘N` | `Ctrl+Shift+N` | anywhere |
+| `new_agent` | New agent session in the active project | `⌘N` | `Ctrl+Shift+N` | anywhere |
 | `new_shell` | New shell in the active project | `⌃⌘N` | unassigned | anywhere |
-| `new_home_agent` | New agent in General | unassigned | unassigned | anywhere |
+| `new_home_agent` | New agent in the home directory | unassigned | unassigned | anywhere |
 | `new_worktree` | New worktree in the active project | unassigned | unassigned | anywhere |
 | `jump_next_waiting` | Jump to the next session waiting for you | `⌥⇥` | `Ctrl+Shift+J` | anywhere |
-| `open_attention_queue` | Overview | `⌘⇧K` | `Ctrl+Shift+K` | anywhere |
+| `open_attention_queue` | Attention queue | `⌘⇧K` | `Ctrl+Shift+K` | terminal |
+| `toggle_active_only` | Show active sessions only | `⌥A` | `Alt+A` | outside a terminal or text field |
 | `open_running` | Running sessions and commands | `⌥⌘P` | `Ctrl+Alt+P` | anywhere |
+| `open_composer` | Send to agent | `⌘⇧Space` | `Ctrl+Shift+Space` | terminal |
+| `toggle_broadcast_member` | Toggle pane in broadcast group | `⌘⇧B` | `Ctrl+Shift+B` | terminal |
+| `open_broadcast_groups` | Broadcast groups | `⌘⇧M` | `Ctrl+Shift+M` | terminal |
 | `copy_last_answer` | Copy the agent's last answer as Markdown | `⌘⌥C` | `Ctrl+Alt+C` | anywhere |
 | `open_agents_thread_menu` | Session overflow menu | unassigned | unassigned | anywhere |
 
@@ -63,6 +81,7 @@ the pane actions (`split_horizontally`, `split_vertically`, `add_pane`,
 | `open_command_palette` | Command palette | `⌘K` | `Ctrl+Shift+P` | anywhere |
 | `toggle_files_sidebar` | Toggle the Files panel | `⌘B` | `Ctrl+Alt+F` | anywhere |
 | `open_diff_view` | Open the project's changes | `⌘D` | unassigned | anywhere |
+| `open_multi_diff` | Open multi-worktree diff | unassigned | unassigned | anywhere |
 | `open_launch_pad` | Launch pad | `⌘⇧L` | `Ctrl+Shift+L` | anywhere |
 | `start_preset_1` | Start preset 1 | `⌘⇧1` | `Ctrl+Shift+1` | anywhere |
 | `start_preset_2` | Start preset 2 | `⌘⇧2` | `Ctrl+Shift+2` | anywhere |
@@ -172,9 +191,9 @@ entry maps a **chord** to an **action name**:
 ```json
 {
   "shortcuts": {
-    "ctrl-shift-g": "open_running",
+    "ctrl-shift-g": "layout_grid",
     "alt-n": "new_shell",
-    "secondary-shift-l": "none"
+    "secondary-shift-z": "none"
   }
 }
 ```
@@ -196,8 +215,8 @@ and punctuation such as `=`, `-`, `\`, `[`, `]`.
 - If another action had that chord by default, that default is removed, so a
   chord belongs to one action.
 - The value `"none"` unbinds a chord without binding anything to it. It matches
-  the default however you spell it - on Linux, `"ctrl+shift+l": "none"` removes
-  the default `secondary-shift-l`.
+  the default however you spell it - on Linux, `"ctrl+shift+d": "none"` removes
+  the default `secondary-shift-d`.
 - You cannot choose the context. An override works in the same place as the
   action's default: `toggle_search` only in a terminal, `diff_next_hunk` only
   in the diff, and so on.
