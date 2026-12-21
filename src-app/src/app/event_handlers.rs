@@ -682,14 +682,21 @@ impl SplitlaneApp {
                 cx.notify();
             }
             pane::PaneEvent::CloseSlot => {
-                // The header's `\u{d7}`.
+                // The header's `\u{d7}`. The same removal, plus the undo record -
+                // a slot the user closed on purpose is exactly the one they
+                // may want back (`undo_close_pane`).
                 //
                 // An agent surface in this slot is parked, not lost: its
                 // placement is derived from the tree, so dropping the leaf is
                 // all that "park it again" means.
-                if !self.workspaces.iter().any(|ws| ws.contains_pane(&pane)) {
+                let Some(ws_idx) = self
+                    .workspaces
+                    .iter()
+                    .position(|ws| ws.contains_pane(&pane))
+                else {
                     return;
-                }
+                };
+                self.record_closed_pane(&pane, ws_idx, cx);
                 self.drop_pane_from_layout(&pane, cx);
             }
             pane::PaneEvent::SurfaceRenamed {
@@ -932,6 +939,9 @@ impl SplitlaneApp {
                 }
             }
             terminal::TerminalEvent::HostSessionChanged => self.save_session(cx),
+            terminal::TerminalEvent::CancelSwapMode => {
+                self.cancel_swap_mode(cx);
+            }
             terminal::TerminalEvent::SelectionCopied => {
                 self.show_toast("Copied", cx);
             }
@@ -1004,11 +1014,6 @@ impl SplitlaneApp {
         path: std::path::PathBuf,
         cx: &mut Context<Self>,
     ) {
-        if self.overview.is_some() {
-            let key = self.overview_key_of_terminal(source_terminal.entity_id().as_u64(), cx);
-            self.overview_show_file(key, path, cx);
-            return;
-        }
         // Same dead end as the Files sidebar, reached from a `.md` hyperlink:
         // an Agents thread is a terminal too, so this fires there - and its
         // workspace lookup would just return `None`, silently.
@@ -1049,41 +1054,6 @@ impl SplitlaneApp {
         self.workspaces
             .iter()
             .position(|ws| ws.any_pane(|pane| pane.read(cx).contains_terminal(terminal)))
-            .or_else(|| {
-                // A session's terminal off screen is in no pane; its record
-                // says whose it is.
-                let thread_id = terminal.read(cx).agent_thread_id?;
-                self.workspaces
-                    .iter()
-                    .position(|ws| ws.threads.iter().any(|thread| thread.id == thread_id))
-            })
-    }
-
-    /// The session terminals of a container that are in none of its panes:
-    /// the ones off screen, which the surface cache holds and which run all
-    /// the same. A scan that walked the panes alone never saw an agent
-    /// started in one of them, nor the server it opened.
-    fn session_terminals_outside_panes(
-        &self,
-        ws_idx: usize,
-        cx: &App,
-    ) -> Vec<Entity<TerminalView>> {
-        let Some(ws) = self.workspaces.get(ws_idx) else {
-            return Vec::new();
-        };
-        let mut cached: Vec<_> = self
-            .agents_view
-            .agents_terminal_view_cache
-            .iter()
-            .filter(|(thread_id, _)| ws.threads.iter().any(|thread| thread.id == **thread_id))
-            .collect();
-        cached.sort_unstable_by_key(|(thread_id, _)| **thread_id);
-        cached
-            .into_iter()
-            .map(|(_, view)| view)
-            .filter(|view| !ws.any_pane(|pane| pane.read(cx).contains_terminal(view)))
-            .cloned()
-            .collect()
     }
 
     /// Immediately drop agent sessions anchored to a dying surface (the
@@ -1370,20 +1340,17 @@ impl SplitlaneApp {
         // (terminal entity id, PTY child pid) pairs - the scan partitions
         // the process walk per terminal subtree instead of flattening the
         // workspace into one pid pool.
-        let unpaned = self
-            .workspaces
-            .iter()
-            .position(|ws| ws.id == ws_id)
-            .map(|ws_idx| self.session_terminals_outside_panes(ws_idx, cx))
-            .unwrap_or_default();
         let roots: Vec<(u64, u32)> = ws
             .collect_panes()
             .iter()
-            .flat_map(|pane| pane.read(cx).terminals().cloned().collect::<Vec<_>>())
-            .chain(unpaned)
-            .filter_map(|tv| {
-                let child_pid = tv.read(cx).terminal.child_pid;
-                (child_pid > 0).then_some((tv.entity_id().as_u64(), child_pid))
+            .flat_map(|pane| {
+                pane.read(cx)
+                    .terminals()
+                    .filter_map(|tv| {
+                        let child_pid = tv.read(cx).terminal.child_pid;
+                        (child_pid > 0).then_some((tv.entity_id().as_u64(), child_pid))
+                    })
+                    .collect::<Vec<_>>()
             })
             .collect();
 
@@ -1462,24 +1429,6 @@ impl SplitlaneApp {
             .collect();
 
         let leaves: Vec<gpui::Entity<crate::pane::Pane>> = ws.collect_panes();
-        // Each pane with its terminals, and then the sessions off screen,
-        // which have no pane to repaint: the window's own repaint covers them.
-        type Group = (
-            Option<gpui::Entity<crate::pane::Pane>>,
-            Vec<gpui::Entity<crate::terminal::TerminalView>>,
-        );
-        let mut groups: Vec<Group> = leaves
-            .iter()
-            .map(|pane| {
-                (
-                    Some(pane.clone()),
-                    pane.read(cx).terminals().cloned().collect(),
-                )
-            })
-            .collect();
-        if let Some(ws_idx) = self.workspaces.iter().position(|ws| ws.id == ws_id) {
-            groups.push((None, self.session_terminals_outside_panes(ws_idx, cx)));
-        }
 
         // Collision pre-pass: port → owning terminal. A port
         // LISTENed by ≥ 2 subtrees is excluded - that is SO_REUSEPORT-style
@@ -1500,8 +1449,8 @@ impl SplitlaneApp {
         // one path, no exceptions.
         let mut display_names: std::collections::HashMap<u64, String> =
             std::collections::HashMap::new();
-        for (_, terminals) in &groups {
-            for tv in terminals {
+        for pane in &leaves {
+            for tv in pane.read(cx).terminals() {
                 let tid = tv.entity_id().as_u64();
                 let r = tv.read(cx);
                 let name = r
@@ -1521,7 +1470,9 @@ impl SplitlaneApp {
             }
         }
 
-        for (pane, terminals) in groups {
+        for pane in &leaves {
+            let terminals: Vec<gpui::Entity<crate::terminal::TerminalView>> =
+                pane.read(cx).terminals().cloned().collect();
             let mut pane_changed = false;
             for tv in terminals {
                 let tid = tv.entity_id().as_u64();
@@ -1580,9 +1531,7 @@ impl SplitlaneApp {
             if pane_changed {
                 // The tab strip renders from the terminals' state - nudge
                 // the pane so the pill/badges repaint on this frame.
-                if let Some(pane) = pane {
-                    pane.update(cx, |_, cx| cx.notify());
-                }
+                pane.update(cx, |_, cx| cx.notify());
                 changed = true;
             }
         }

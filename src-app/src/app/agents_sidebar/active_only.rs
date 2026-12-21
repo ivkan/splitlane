@@ -10,7 +10,7 @@ use std::collections::HashSet;
 
 use gpui::{
     AnyElement, ClickEvent, Context, InteractiveElement, IntoElement, ParentElement, Role,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::*,
 };
 
 use crate::SplitlaneApp;
@@ -141,6 +141,15 @@ pub(crate) fn hidden_line(sessions: usize, projects: usize) -> Option<String> {
 }
 
 impl SplitlaneApp {
+    pub(crate) fn handle_toggle_active_only(
+        &mut self,
+        _: &crate::ToggleActiveOnly,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.set_rail_active_only(!self.rail_active_only, cx);
+    }
+
     /// Turn the filter on or off, and remember it for the next launch.
     pub(crate) fn set_rail_active_only(&mut self, on: bool, cx: &mut Context<Self>) {
         if self.rail_active_only == on {
@@ -198,7 +207,13 @@ impl SplitlaneApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let on = self.rail_active_only;
-        let tooltip = "Show only the sessions at work".to_string();
+        let chord = self.shortcut_for_action("toggle_active_only");
+        let tooltip = match chord {
+            // The chord is scoped away from terminals and text fields, and the
+            // tooltip says so: otherwise a press in a pane looks like a bug.
+            Some(chord) => format!("Show only the sessions at work ({chord} outside a terminal)"),
+            None => "Show only the sessions at work".to_string(),
+        };
         // On: the design's tag - a filled step and the accent dot, so the
         // state reads at a glance. Off: plain text a step down, which is what
         // the rest of this row is.

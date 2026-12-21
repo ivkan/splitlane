@@ -240,20 +240,6 @@ impl SplitlaneApp {
         prompt: Option<String>,
         cx: &mut Context<Self>,
     ) -> Option<Entity<TerminalView>> {
-        self.start_session_in_rail(thread_id, prompt, METHOD, "phone", cx)
-    }
-
-    /// Start a session's terminal without giving it a pane, and hand its
-    /// agent the first message once it is there. `via` and `caller` are what
-    /// the orchestration journal records about who started it.
-    pub(crate) fn start_session_in_rail(
-        &mut self,
-        thread_id: u64,
-        prompt: Option<String>,
-        via: &'static str,
-        caller: &'static str,
-        cx: &mut Context<Self>,
-    ) -> Option<Entity<TerminalView>> {
         let ws_idx = self
             .workspaces
             .iter()
@@ -267,9 +253,9 @@ impl SplitlaneApp {
         view.update(cx, |view, cx| view.ensure_backend_started(cx));
         let mut opened = self.journal_place(thread_id);
         if let Some(fields) = opened.as_object_mut() {
-            fields.insert("via".into(), via.into());
+            fields.insert("via".into(), METHOD.into());
             fields.insert("surface_id".into(), view.entity_id().as_u64().into());
-            fields.insert("caller".into(), caller.into());
+            fields.insert("caller".into(), "phone".into());
             fields.insert("placement".into(), "parked".into());
             fields.insert(
                 "prompt_bytes".into(),

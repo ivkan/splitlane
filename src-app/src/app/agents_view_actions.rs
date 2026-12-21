@@ -99,10 +99,9 @@ impl SplitlaneApp {
     ///
     /// It used to also ask whether a parked surface or the diff had taken the
     /// whole area instead. Nothing can: every surface is a pane's content now,
-    /// so the only things that replace the panes are Settings and the
-    /// Overview, which takes the main area while it is open.
+    /// so the only thing that replaces the panes is Settings.
     pub(crate) fn panes_surface_visible(&self) -> bool {
-        self.settings_section.is_none() && self.overview.is_none()
+        self.settings_section.is_none()
     }
 
     /// Open the Skills browser (~/.claude/skills, ~/.codex/skills,
@@ -156,19 +155,36 @@ impl SplitlaneApp {
         .detach();
     }
 
-    /// The agent session the user is looking at: the one in the Overview's
-    /// current column.
+    /// The agent surface the user is looking at: the one in the focused pane,
+    /// if that pane is showing one at all.
     ///
-    /// It used to be the one in the focused pane. Nothing draws panes since
-    /// the Overview became the only mode, and the focused pane could hold a
-    /// session that was nowhere on screen, so the session menu, `Copy last
-    /// answer` and the files tree's root named the wrong one. A column with
-    /// a terminal that has no record - a plain shell - names no session.
+    /// It used to read the selection, because an agent surface was shown
+    /// full-area and the selection was the whole of "which one". A surface is
+    /// a pane's content now, so the question is answered where every other
+    /// per-pane question is - by the pane that has the keyboard.
     pub(crate) fn current_thread_view_target(
         &self,
-        _cx: &gpui::App,
+        cx: &gpui::App,
     ) -> Option<crate::project::AgentsTarget> {
-        self.overview_thread_target(self.overview.as_ref()?.panes.current()?)
+        let ws_idx = self.active_idx;
+        let root = self.workspaces.get(ws_idx)?.root.as_ref()?;
+        let pane = self
+            .focused_pane_now
+            .as_ref()
+            .and_then(|weak| weak.upgrade())
+            .filter(|pane| root.contains_leaf(pane))
+            .or_else(|| root.first_leaf())?;
+        let thread_id = pane
+            .read(cx)
+            .active_terminal_opt()
+            .and_then(|view| view.read(cx).agent_thread_id)?;
+        let thread_idx = self
+            .workspaces
+            .get(ws_idx)?
+            .threads
+            .iter()
+            .position(|thread| thread.id == thread_id)?;
+        Some(crate::project::AgentsTarget::Thread { ws_idx, thread_idx })
     }
 
     pub(crate) fn agents_environment_git_for_cwd(
@@ -863,16 +879,7 @@ impl SplitlaneApp {
                     crate::terminal::view::TerminalEvent::HostSessionChanged => {
                         this.save_session(cx);
                     }
-                    // A session's directory is its own: following it would
-                    // move its project's directory along with one agent.
-                    crate::terminal::view::TerminalEvent::CwdChanged(_) => {}
-                    // Everything else is what any terminal's owner handles.
-                    // This view is the session's only owner: the pane that
-                    // shows it takes it as an existing tab and subscribes to
-                    // nothing, so without this its output never started a
-                    // process scan, and an agent typed into a shell went
-                    // unseen.
-                    _ => this.handle_terminal_event(src, event, cx),
+                    _ => {}
                 }
             },
         )
@@ -945,15 +952,11 @@ impl SplitlaneApp {
     ) {
         // The keyboard path names what the focused pane is showing - the
         // same surface its own `⋯` would open the menu for.
-        // A column with no session record - a plain shell - names its
-        // project, which is the one on screen; not the last one chosen.
-        let target = self.current_thread_view_target(cx).unwrap_or_else(|| {
-            crate::project::AgentsTarget::Panes {
-                ws_idx: self
-                    .overview_current_session(cx)
-                    .map_or(self.active_idx, |(_, ws_idx)| ws_idx),
-            }
-        });
+        let target =
+            self.current_thread_view_target(cx)
+                .unwrap_or(crate::project::AgentsTarget::Panes {
+                    ws_idx: self.active_idx,
+                });
         // Anchor below the title bar near the brand slot. `render_open_agents_menu`
         // clamps to the window bounds if it would overflow the bottom.
         let position = gpui::point(px(12.), px(40.));

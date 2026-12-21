@@ -55,6 +55,31 @@ pub(crate) struct BroadcastState {
     pub(crate) pending: HashMap<u64, String>,
 }
 
+/// Toggle `pane` in `groups[active]`. A pane belongs to at most one group
+/// so joining the active group removes it from any other.
+/// Returns `true` when the pane is a member of the active group after the
+/// call.
+pub(crate) fn toggle_member<Id: PartialEq + Copy>(
+    groups: &mut [BroadcastGroup<Id>],
+    active: usize,
+    pane: Id,
+) -> bool {
+    let was_in_active = groups
+        .get(active)
+        .is_some_and(|g| g.members.contains(&pane));
+    for g in groups.iter_mut() {
+        g.members.retain(|m| *m != pane);
+    }
+    if was_in_active {
+        false
+    } else if let Some(g) = groups.get_mut(active) {
+        g.members.push(pane);
+        true
+    } else {
+        false
+    }
+}
+
 /// First stripe slot not used by an existing group, so deleting and
 /// re-creating groups recycles colors deterministically. Falls back to a
 /// modulo wrap when all 8 are taken (callers gate creation on
@@ -113,6 +138,17 @@ pub(crate) fn validate_group_name<Id>(
 }
 
 impl SplitlaneApp {
+    /// The pane a cockpit gesture targets: the focused leaf, or the first
+    /// leaf of the active workspace as a fallback so the shortcut still
+    /// works right after a workspace switch (no leaf focused yet).
+    pub(crate) fn focused_or_first_pane(
+        &self,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Option<gpui::Entity<Pane>> {
+        self.focused_pane_as_shown(window, cx)
+    }
+
     /// Live `Entity<Pane>` handles of the active group's members, in tree
     /// order across all workspaces. Stale ids (closed panes) are skipped.
     pub(crate) fn live_active_group_members(&self, _cx: &Context<Self>) -> Vec<gpui::Entity<Pane>> {
@@ -165,7 +201,62 @@ impl SplitlaneApp {
         }
     }
 
+    // -- Actions ----------------------------------------------------------
+
+    pub(crate) fn handle_toggle_broadcast_member(
+        &mut self,
+        _: &crate::ToggleBroadcastMember,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Pane-scoped: see `handle_open_composer`.
+        if !self.panes_surface_visible() {
+            return;
+        }
+        let Some(pane) = self.focused_or_first_pane(window, cx) else {
+            return;
+        };
+        match self.broadcast.active {
+            Some(active) if active < self.broadcast.groups.len() => {
+                toggle_member(&mut self.broadcast.groups, active, pane.entity_id());
+                self.sync_broadcast_stripes(cx);
+                self.refresh_composer_slot(cx);
+                cx.notify();
+            }
+            // No (valid) active group yet: route to the picker, whose empty
+            // state proposes creation - never a silent no-op.
+            _ => self.open_broadcast_picker(window, cx),
+        }
+    }
+
+    pub(crate) fn handle_open_broadcast_groups(
+        &mut self,
+        _: &crate::OpenBroadcastGroups,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Pane-scoped: see `handle_open_composer`.
+        if !self.panes_surface_visible() {
+            return;
+        }
+        if self.broadcast_picker_open {
+            self.close_broadcast_picker(cx);
+        } else {
+            self.open_broadcast_picker(window, cx);
+        }
+    }
+
     // -- Picker (theme-picker scaffold) ------------------------------------
+
+    pub(crate) fn open_broadcast_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.broadcast_picker_open = true;
+        self.broadcast_picker_query.clear();
+        self.broadcast_picker_selected = self.broadcast.active.unwrap_or(0);
+        self.broadcast_picker_renaming = None;
+        self.broadcast_picker_error = None;
+        self.broadcast_picker_focus.focus(window, cx);
+        cx.notify();
+    }
 
     pub(crate) fn close_broadcast_picker(&mut self, cx: &mut Context<Self>) {
         self.broadcast_picker_open = false;
@@ -574,6 +665,32 @@ mod tests {
             color_idx,
             members: members.to_vec(),
         }
+    }
+
+    #[test]
+    fn toggle_adds_then_removes() {
+        let mut groups = vec![group("a", 0, &[])];
+        assert!(toggle_member(&mut groups, 0, 7));
+        assert_eq!(groups[0].members, vec![7]);
+        assert!(!toggle_member(&mut groups, 0, 7));
+        assert!(groups[0].members.is_empty());
+    }
+
+    #[test]
+    fn toggle_moves_between_groups_one_group_per_pane() {
+        // A pane belongs to at most one group - joining the
+        // active group removes it from any other.
+        let mut groups = vec![group("a", 0, &[7]), group("b", 1, &[])];
+        assert!(toggle_member(&mut groups, 1, 7));
+        assert!(groups[0].members.is_empty());
+        assert_eq!(groups[1].members, vec![7]);
+    }
+
+    #[test]
+    fn toggle_out_of_range_active_is_noop() {
+        let mut groups = vec![group("a", 0, &[7])];
+        assert!(!toggle_member(&mut groups, 5, 9));
+        assert_eq!(groups[0].members, vec![7]);
     }
 
     #[test]

@@ -653,20 +653,6 @@ impl SplitlaneApp {
         use crate::project::AgentsTarget;
         let _ = match target {
             AgentsTarget::Thread { ws_idx, thread_idx } => {
-                let in_overview = self
-                    .workspaces
-                    .get(ws_idx)
-                    .and_then(|ws| ws.threads.get(thread_idx))
-                    .map(|thread| thread.id)
-                    .is_some_and(|id| {
-                        self.overview_takes_session(
-                            crate::app::overview::model::SessionKey::Surface(id),
-                            cx,
-                        )
-                    });
-                if in_overview {
-                    return;
-                }
                 self.select_thread(ws_idx, thread_idx, cx)
             }
             // `Changes` opens by the ladder like everything else - and
@@ -993,13 +979,9 @@ impl SplitlaneApp {
     pub(crate) fn handle_new_home_agent(
         &mut self,
         _: &crate::NewHomeAgent,
-        window: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.overview_open() {
-            self.overview_new_chat(window, cx);
-            return;
-        }
         self.start_new_chat(cx);
     }
 
@@ -1014,14 +996,9 @@ impl SplitlaneApp {
     pub(crate) fn handle_new_agent(
         &mut self,
         _: &crate::NewAgent,
-        window: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // In the Overview no project is on screen to mean: it asks which.
-        if self.overview_open() {
-            self.toggle_overview_new_session(window, cx);
-            return;
-        }
         // No container open: fall back to the home directory's, which is what
         // "new agent" means when there is nothing else to mean.
         if self.workspaces.is_empty() {
@@ -1042,20 +1019,10 @@ impl SplitlaneApp {
     pub(crate) fn handle_new_shell(
         &mut self,
         _: &crate::NewShell,
-        window: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.workspaces.is_empty() {
-            return;
-        }
-        // In the Overview: the project of the session in the current column,
-        // else the one the window last chose, and the shell opens in the
-        // column - a shell started in a pane would be drawn nowhere.
-        if self.overview_open() {
-            let ws_idx = self
-                .overview_current_session(cx)
-                .map_or(self.active_idx, |(_, ws_idx)| ws_idx);
-            self.overview_new_shell(ws_idx, window, cx);
             return;
         }
         let ws_idx = self.active_idx;
@@ -1063,12 +1030,6 @@ impl SplitlaneApp {
     }
 
     fn start_new_chat(&mut self, cx: &mut Context<Self>) {
-        // General, not the home directory, where it is: an agent started in
-        // home can read everything the person has.
-        if let Some(idx) = self.general_idx() {
-            self.create_agents_thread_in(idx, cx);
-            return;
-        }
         let Some(idx) = self.home_container_idx(cx) else {
             self.show_toast("Too many projects open", cx);
             return;

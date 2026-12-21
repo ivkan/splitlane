@@ -94,9 +94,9 @@ mod workspace;
 use crate::window_chrome::title_bar;
 
 use gpui::{
-    Animation, AnimationExt, App, Context, CursorStyle, Entity, FocusHandle, InteractiveElement,
-    IntoElement, PathBuilder, Pixels, Point, Render, SharedString, Styled, Window, WindowBounds,
-    WindowDecorations, WindowOptions, canvas, div, point, prelude::*, px,
+    Animation, AnimationExt, App, Context, CursorStyle, Entity, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, PathBuilder, Pixels, Point, Render, SharedString, Styled,
+    Window, WindowBounds, WindowDecorations, WindowOptions, canvas, div, point, prelude::*, px,
 };
 use gpui_platform::application;
 use notify::Watcher;
@@ -106,13 +106,15 @@ use crate::terminal::TerminalView;
 use crate::ui_tokens as tok;
 use crate::workspace::Workspace;
 
-// Re-export action types at the crate root so existing `crate::NewWorkspace`
+// Re-export action types at the crate root so existing `crate::SplitHorizontally`
 // references in sibling modules keep compiling without a crate-wide import churn.
 pub use app::actions::*;
 // Items extracted out of `main.rs` are re-exported at crate root
 // so callers like `crate::TOAST_HOLD_MS` keep resolving without an
 // import-rewrite churn across the workspace.
-pub(crate) use app::constants::{RESIZE_BORDER, TOAST_HOLD_MS};
+pub(crate) use app::constants::{
+    MAX_CLOSED_PANE_SCROLLBACK_BYTES, MAX_CLOSED_PANES, RESIZE_BORDER, TOAST_HOLD_MS,
+};
 // `TOAST_ENTER_MS` and `TOAST_EXIT_MS` are used only by the toast
 // renderer inside `app::notifications`; not re-exported at crate root.
 pub(crate) use app::drag::{WorkspaceDrag, WorkspaceDragPreview};
@@ -299,6 +301,25 @@ pub(crate) struct FilesContextMenu {
     /// gesture is the cost the surface's own menu pays, and this is that.
     pub(crate) opens_in_editor: bool,
     pub(crate) position: Point<Pixels>,
+}
+
+/// Captured state of a closed pane for undo-close-pane.
+pub(crate) enum ClosedTabRecord {
+    Terminal {
+        cwd: Option<std::path::PathBuf>,
+        scrollback: Option<String>,
+        custom_name: Option<String>,
+        font_size: Option<f32>,
+    },
+    Markdown {
+        path: std::path::PathBuf,
+    },
+}
+
+pub(crate) struct ClosedPaneRecord {
+    pub(crate) tabs: Vec<ClosedTabRecord>,
+    pub(crate) selected_idx: usize,
+    pub(crate) workspace_idx: usize,
 }
 
 /// In-app self-update flow state, extracted from the `SplitlaneApp`
@@ -966,6 +987,28 @@ struct DiffModeState {
     /// panel. Observed at construction so each keystroke re-renders the
     /// sidebar (which recomputes the visible matches by path substring).
     diff_file_filter: gpui::Entity<crate::widgets::text_input::TextInput>,
+    /// `⤢`: what the window looked like before the review took it over, or
+    /// `None` when it has not. The gesture is a toggle, and a toggle that
+    /// cannot say what it undid is a one-way door.
+    diff_full_window: Option<DiffFullWindowState>,
+}
+
+/// What `⤢` has to put back: the Files panel it closed, and the container whose
+/// panes it collapsed to one.
+///
+/// The design calls `⤢` "the full-window gesture" and says pressing it again
+/// restores the previous panes - so the state it displaced is recorded rather
+/// than recomputed, which is the only way "previous" can mean the same thing
+/// twice.
+pub(crate) struct DiffFullWindowState {
+    /// Whether the Files panel was open when the gesture ran. The diff has its
+    /// own file list, so the panel is closed either way; only reopening it is
+    /// conditional.
+    files_sidebar_was_open: bool,
+    /// The container whose panes were collapsed to the one showing the review,
+    /// or `None` when the review was already the whole content area (the
+    /// container's parked `Changes` surface).
+    zoomed_container: Option<u64>,
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -979,8 +1022,9 @@ pub(crate) struct AgentsGitState {
 /// god-struct (terminal-only Agents view: rename, context menu, skills
 /// page, search filter, and the per-thread terminal cache).
 struct AgentsViewState {
-    /// Which row is in inline-rename mode: a project in the rail, a session
-    /// in its column's title. `None` when no rename is active.
+    /// Which sidebar row is currently in
+    /// inline-rename mode (mirrors [`Self::renaming_idx`] but for the
+    /// Agents domain). `None` when no rename is active.
     pub(crate) agents_renaming: Option<crate::app::agents_sidebar::AgentsRenameTarget>,
     /// Inline rename input. `Some` only while a rename is in flight;
     /// dropped on commit / cancel. Mirrors the Composer's TextArea
@@ -1069,6 +1113,8 @@ pub(crate) struct AgentsBranchMenuState {
 struct SplitlaneApp {
     workspaces: Vec<Workspace>,
     active_idx: usize,
+    renaming_idx: Option<usize>,
+    rename_text: String,
     /// Shared slot for config changes from the background `ConfigWatcher` thread.
     /// The watcher writes `Some(config)` on every successful reload; the main
     /// thread `take()`s it in the 50ms poll loop to apply keybindings + theme.
@@ -1312,6 +1358,10 @@ struct SplitlaneApp {
     /// mounting its PTY and moving focus needs. Consumed in `render`, like
     /// `pending_pane_focus`: a drop handler has no window.
     pending_rail_surface_drop: Option<(usize, usize, Entity<crate::pane::Pane>)>,
+    /// Source pane for swap mode, or `None` if not in swap mode.
+    swap_source: Option<Entity<crate::pane::Pane>>,
+    /// LIFO stack of recently closed panes for undo-close.
+    closed_panes: Vec<ClosedPaneRecord>,
     /// Whether the "About Splitlane" dialog is visible.
     show_about_dialog: bool,
     /// Whether the command-palette-style theme picker is visible.
@@ -1340,22 +1390,15 @@ struct SplitlaneApp {
     broadcast_picker_renaming: Option<usize>,
     broadcast_picker_error: Option<String>,
     broadcast_picker_focus: FocusHandle,
-    /// The Overview, while it takes the main area (`app::overview`).
-    overview: Option<crate::app::overview::OverviewState>,
-    overview_focus: FocusHandle,
-    /// The queue's scroll position, moved by the arrow keys so the selected
-    /// row stays in view.
-    overview_scroll: gpui::ScrollHandle,
-    /// The project the Overview last started a session in, offered first the
-    /// next time (`app::overview::new_session`).
-    overview_last_project: Option<u64>,
-    /// How the Overview's right side was last shared, kept across closing it.
-    overview_sizes: crate::app::overview::panes::OverviewSizes,
-    /// The Overview as the last run left it, until the window can open it.
-    overview_to_restore: Option<splitlane_config::schema::OverviewSession>,
-    /// Sessions started from the Overview whose worktree is still being made,
-    /// with the first message each is to be given once its terminal starts.
-    overview_awaiting_worktree: std::collections::HashMap<u64, Option<String>>,
+    /// Attention Queue overlay - visibility,
+    /// keyboard cursor, key-routing focus handle. Rows are derived live
+    /// from `agent_sessions` on every render, never stored.
+    attention_queue_open: bool,
+    attention_queue_selected: usize,
+    attention_queue_focus: FocusHandle,
+    /// The Activity list's scroll position, moved by the arrow keys so the
+    /// chosen row stays in view once the list is longer than the card.
+    attention_queue_scroll: gpui::ScrollHandle,
     /// Leaving the app while an agent is mid-turn asks first
     /// (`app::exit_guard`). `Some` while the card is up.
     pending_exit: Option<crate::app::exit_guard::ExitIntent>,
@@ -1534,7 +1577,7 @@ struct SplitlaneApp {
     /// Clearing was later replaced with lowering, so the list is live again and
     /// the snapshot is gone with the thing that forced it.
     activity_counts_cache: crate::app::waiting::ActivityCounts,
-    /// How many pixels the title bar chip's summary may take, measured once a
+    /// How many pixels the Activity chip's summary may take, measured once a
     /// frame from the window's width. Both frames' chips read it.
     activity_chip_room: f32,
     /// Whether the attention queue was empty at the end of the last frame.
@@ -1560,6 +1603,19 @@ struct SplitlaneApp {
     /// Bumped once per edge, and the reason a pulse is bound to a transition
     /// rather than to an element appearing: it keys the animation's id.
     announce_generation: u64,
+    /// The "Send to agent" overlay's draft, kept across a close - **and the
+    /// pane it was written to**.
+    ///
+    /// Esc closes it and keeps the text, and so does a click
+    /// outside - a draft that survived one exit and not the other would be
+    /// worse than one that never survived. Cleared once the message is sent.
+    ///
+    /// Keyed by pane, because this is the one place in the app where the user
+    /// writes to a session without looking at it: an unkeyed draft would
+    /// pre-fill a message written for one agent into an overlay addressed at
+    /// another, and the only thing standing between that and a send is one
+    /// Enter. Found by a cross-vendor review.
+    composer_draft: Option<(gpui::EntityId, String)>,
     command_palette: Option<app::command_palette::CommandPaletteState>,
     /// The launcher's third part - this container's sessions on disk - read
     /// off the render thread while a launcher is on screen and dropped when
@@ -1632,6 +1688,11 @@ struct SplitlaneApp {
     /// The group whose label tracks [`Self::rail_group_focus`].
     pub(crate) focused_rail_group: Option<u64>,
 }
+
+/// Global flag for swap mode, checked by TerminalView to intercept Escape.
+/// A process-global `AtomicBool` (rather than threading state through every
+/// `TerminalView`) because the check sits on the keystroke hot path.
+pub static SWAP_MODE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 impl SplitlaneApp {
     fn primary_sidebar_expanded_width(&self) -> f32 {
@@ -1875,10 +1936,8 @@ impl Render for SplitlaneApp {
             / crate::app::sessions_sidebar::SESSIONS_SIDEBAR_WIDTH.max(1.))
         .clamp(0., 1.);
         let files_sidebar_width = self.rendered_files_sidebar_width(window);
-        // A tree open in an Overview column draws there, not at the edge.
-        let files_sidebar_mounted = (self.files_sidebar_open
-            || self.files_sidebar_animation.is_some())
-            && self.overview_files_owner().is_none();
+        let files_sidebar_mounted =
+            self.files_sidebar_open || self.files_sidebar_animation.is_some();
         let files_sidebar_opacity = (files_sidebar_width
             / crate::app::files_sidebar::FILES_SIDEBAR_WIDTH.max(1.))
         .clamp(0., 1.);
@@ -1902,11 +1961,7 @@ impl Render for SplitlaneApp {
         // surface - an agent session, a shell, the diff, a document - is a
         // pane's content, and the two full-area branches that used to stand
         // beside this one are gone with the second world they belonged to.
-        // Settings is the application layer, drawn over the Overview; closing
-        // it shows the Overview again, and the stale-focus pass below hands
-        // the keyboard to its queue.
-        let overview_open = self.overview.is_some() && !settings_open;
-        let showing_panes = !settings_open && !overview_open;
+        let showing_panes = !settings_open;
         let terminal_material_visible =
             !settings_open && showing_panes && terminal_surface_mounted && terminal_material_active;
         let native_material_active = native_backdrop_material_active(
@@ -1926,9 +1981,7 @@ impl Render for SplitlaneApp {
         };
         let app_backdrop_bg =
             crate::app::constants::cockpit_backdrop_background(shell_color, native_material_active);
-        // The Overview's two cards lie on the desk the way panes do, so it
-        // takes the panes area's colour rather than Settings' flat sheet.
-        let panel_bg = if settings_open || (!showing_panes && !overview_open) {
+        let panel_bg = if settings_open || !showing_panes {
             ui.base
         } else if terminal_material_visible {
             gpui::transparent_black()
@@ -2010,7 +2063,7 @@ impl Render for SplitlaneApp {
         // Focus the pane created by a drop-to-split. Deferred
         // here from the `DropSplit` subscription handler (no `Window` there).
         if let Some(pane) = self.pending_pane_focus.take() {
-            self.focus_pane_if_shown(&pane, window, cx);
+            pane.read(cx).focus_handle(cx).focus(window, cx);
         }
         if let Some(handle) = self.pending_focus.take() {
             handle.focus(window, cx);
@@ -2090,15 +2143,12 @@ impl Render for SplitlaneApp {
                     self.command_palette.is_some(),
                     Some(&self.command_palette_focus),
                 ),
-                (
-                    files_sidebar_mounted || self.overview_files_owner().is_some(),
-                    Some(&self.files_focus),
-                ),
+                (files_sidebar_mounted, Some(&self.files_focus)),
                 (
                     sessions_sidebar_mounted,
                     Some(&self.agent_sessions.sessions_focus),
                 ),
-                (overview_open, Some(&self.overview_focus)),
+                (self.attention_queue_open, Some(&self.attention_queue_focus)),
                 (self.pending_exit.is_some(), Some(&self.exit_confirm_focus)),
                 (
                     self.broadcast_picker_open,
@@ -2150,26 +2200,20 @@ impl Render for SplitlaneApp {
             }
         }
         if std::mem::take(&mut self.pending_waiting_chip) {
-            // The chip counts sessions waiting for you, and a click on it
-            // goes to them: the one waiting longest opens in a column with
-            // the keyboard in its terminal, and the next click the next one,
-            // as `⌥⇥` does. With the Overview always open, bringing its queue
-            // forward - all the chip did - showed nothing new.
-            if self.waiting_stops(cx).is_empty() {
-                self.toggle_overview(window, cx);
-            } else {
-                self.handle_jump_next_waiting(&crate::JumpNextWaiting, window, cx);
-            }
+            self.toggle_attention_queue(window, cx);
         }
+        // The project toolbar sits above whatever surface the selection shows,
+        // inside the panel. Settings is the application layer and has no
+        // container, so it has no toolbar either. Under a system frame the
+        // toolbar also carries the waiting chip and the palette hint.
+        let project_toolbar = (!settings_open)
+            .then(|| self.render_project_toolbar(!draws_title_bar, ui, cx))
+            .flatten();
         let main_content = if self.settings_section.is_some() {
             // The application layer takes precedence over whatever surface is
             // selected: the left rail becomes the settings nav (below) and
             // this panel shows the active section body.
             self.render_settings_content_panel(cx).into_any_element()
-        } else if overview_open {
-            // The Overview takes the whole main area, so no pane is drawn
-            // beside it: the selected session has one place on screen.
-            self.render_overview(window, cx)
         } else if let Some(ws) = self.active_workspace() {
             if let Some(root) = &ws.root {
                 let app_weak = cx.weak_entity();
@@ -2485,8 +2529,7 @@ impl Render for SplitlaneApp {
         // terminal output is unaffected.
         let mut app_content = div()
             // The root of every focus path, so a binding can be scoped to
-            // "anywhere but a terminal" with
-            // `SplitlaneWindow && !Terminal && !TextInput && !SplitlaneTextArea`.
+            // "anywhere but a terminal" (`keybindings::registry::OUTSIDE_TEXT_ENTRY`).
             .key_context("SplitlaneWindow")
             .font_family(crate::ui_tokens::font::UI)
             .relative()
@@ -2494,6 +2537,16 @@ impl Render for SplitlaneApp {
             .flex_col()
             .size_full()
             .cursor(CursorStyle::Arrow)
+            .on_action(cx.listener(Self::handle_split_h))
+            .on_action(cx.listener(Self::handle_split_v))
+            .on_action(cx.listener(Self::handle_close_pane))
+            .on_action(cx.listener(Self::handle_new_tab))
+            .on_action(cx.listener(Self::handle_close_tab))
+            .on_action(cx.listener(Self::handle_focus_left))
+            .on_action(cx.listener(Self::handle_focus_right))
+            .on_action(cx.listener(Self::handle_focus_up))
+            .on_action(cx.listener(Self::handle_focus_down))
+            .on_action(cx.listener(Self::handle_focus_previous_pane))
             .on_action(cx.listener(Self::handle_jump_next_waiting))
             .on_action(cx.listener(Self::handle_new_workspace))
             .on_action(cx.listener(Self::handle_close_workspace))
@@ -2504,8 +2557,18 @@ impl Render for SplitlaneApp {
             .on_action(cx.listener(Self::handle_open_workspace_in_vscode))
             .on_action(cx.listener(Self::handle_open_workspace_in_windsurf))
             .on_action(cx.listener(Self::handle_next_workspace))
+            .on_action(cx.listener(Self::handle_toggle_zoom))
+            .on_action(cx.listener(Self::handle_layout_even_h))
+            .on_action(cx.listener(Self::handle_layout_even_v))
+            .on_action(cx.listener(Self::handle_layout_grid))
             .on_action(cx.listener(Self::handle_open_file_in_editor))
+            .on_action(cx.listener(Self::handle_add_pane))
+            .on_action(cx.listener(Self::handle_split_equalize))
+            .on_action(cx.listener(Self::handle_swap_pane))
+            .on_action(cx.listener(Self::handle_undo_close_pane))
+            .on_action(cx.listener(Self::handle_open_multi_diff))
             .on_action(cx.listener(Self::handle_open_diff_view))
+            .on_action(cx.listener(Self::handle_diff_full_window))
             .on_action(cx.listener(Self::handle_ws1))
             .on_action(cx.listener(Self::handle_ws2))
             .on_action(cx.listener(Self::handle_ws3))
@@ -2566,9 +2629,14 @@ impl Render for SplitlaneApp {
             .on_action(cx.listener(Self::handle_new_home_agent))
             .on_action(cx.listener(Self::handle_new_agent))
             .on_action(cx.listener(Self::handle_new_shell))
+            // Composer + broadcast groups.
+            .on_action(cx.listener(Self::handle_open_composer))
+            .on_action(cx.listener(Self::handle_toggle_broadcast_member))
+            .on_action(cx.listener(Self::handle_open_broadcast_groups))
             // Attention Queue + Launch Pad.
             .on_action(cx.listener(Self::handle_open_attention_queue))
             .on_action(cx.listener(Self::handle_open_launch_pad))
+            .on_action(cx.listener(Self::handle_toggle_active_only))
             .on_action(cx.listener(Self::handle_open_running_sheet))
             .on_action(cx.listener(Self::handle_open_branches))
             .on_action(cx.listener(Self::handle_open_phone_settings))
@@ -2792,6 +2860,7 @@ impl Render for SplitlaneApp {
                                             }
                                         },
                                     ))
+                                    .children(project_toolbar)
                                     .child(main_content),
                             )
                             // Windows Acrylic spans the host window. Cover the
@@ -2986,6 +3055,18 @@ impl Render for SplitlaneApp {
         // to them. They render only while the panes surface is the one on
         // screen; the same predicate refuses the action at its entry point,
         // so the refusal is visible rather than silent.
+        if self.attention_queue_open && showing_panes {
+            // The queue hangs off the waiting chip, and the chip is not always
+            // in the same row: it sits in the title bar when the app draws one
+            // and moves into the project toolbar when the platform draws the
+            // frame instead. The popover follows it either way.
+            let queue_anchor = if draws_title_bar {
+                title_bar_h
+            } else {
+                crate::ui_tokens::row::TOOLBAR
+            };
+            app_content = app_content.child(self.render_attention_queue(queue_anchor, cx));
+        }
         if self.worktree_dialog.is_some() {
             app_content = app_content.child(self.render_worktree_dialog(cx));
         }
@@ -3245,14 +3326,6 @@ mod windows_startup_console_tests {
 
 fn mount_splitlane_app(window: &mut Window, cx: &mut App) -> Entity<SplitlaneApp> {
     let view = window.replace_root(cx, |_, cx| SplitlaneApp::new(cx));
-    view.update(cx, |app, cx| {
-        // The Overview is the only place sessions are shown, so a window
-        // with no saved one opens on it too.
-        match app.overview_to_restore.take() {
-            Some(saved) => app.restore_overview(saved, window, cx),
-            None => app.open_overview(window, cx),
-        }
-    });
     view.update(cx, |_, cx| {
         let subscription = cx.observe_window_bounds(window, |this, window, cx| {
             crate::window_state::record_windowed_size(window);
@@ -3346,30 +3419,27 @@ fn mount_splitlane_app(window: &mut Window, cx: &mut App) -> Entity<SplitlaneApp
     });
 
     view.update(cx, |app, cx| {
-        // `FOCUS.md`: the restored window focuses the FIRST pane, and
-        // `prevFocus` is the second (the first when there is only one).
-        // Restoring the previously focused pane would be defensible;
-        // restoring focus to a shell that came back empty is not. A pane
-        // the Overview does not show leaves the keyboard in the Overview.
-        app.focus_first_pane_of(app.active_idx, window, cx);
-        if let Some(root) = app
-            .workspaces
-            .get(app.active_idx)
-            .and_then(|ws| ws.root.as_ref())
-        {
-            let leaves = root.collect_leaves();
-            // Both halves of the pair, not just the previous one:
-            // `track_pane_focus` runs on the first frame, sees a focused
-            // pane it has no record of, and would push the record it does
-            // have (nothing) into `prevFocus` - wiping the priming before
-            // the first keystroke.
-            let now = leaves.first().map(gpui::Entity::downgrade);
-            let before = leaves
-                .get(1)
-                .or_else(|| leaves.first())
-                .map(gpui::Entity::downgrade);
-            app.focused_pane_now = now;
-            app.focused_pane_before = before;
+        if let Some(ws) = app.workspaces.get(app.active_idx) {
+            // `FOCUS.md`: the restored window focuses the FIRST pane, and
+            // `prevFocus` is the second (the first when there is only one).
+            // Restoring the previously focused pane would be defensible;
+            // restoring focus to a shell that came back empty is not.
+            ws.focus_first(window, cx);
+            if let Some(root) = ws.root.as_ref() {
+                let leaves = root.collect_leaves();
+                // Both halves of the pair, not just the previous one:
+                // `track_pane_focus` runs on the first frame, sees a focused
+                // pane it has no record of, and would push the record it does
+                // have (nothing) into `prevFocus` - wiping the priming before
+                // the first keystroke.
+                let now = leaves.first().map(gpui::Entity::downgrade);
+                let before = leaves
+                    .get(1)
+                    .or_else(|| leaves.first())
+                    .map(gpui::Entity::downgrade);
+                app.focused_pane_now = now;
+                app.focused_pane_before = before;
+            }
         }
     });
     view

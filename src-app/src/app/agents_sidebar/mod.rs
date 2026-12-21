@@ -21,7 +21,7 @@
 mod active_only;
 mod affordances;
 mod context_menus;
-pub(crate) mod create;
+mod create;
 mod groups;
 pub(crate) mod limits_footer;
 // Shared with the sessions sidebar (`app::sessions_sidebar`), which filters its
@@ -155,14 +155,6 @@ impl SplitlaneApp {
             .flex()
             .flex_col();
 
-        // While the Overview is open the rail thins to the projects with
-        // something going on; see `app/overview/rail.rs`. It had an
-        // `Overview` row above them, which with the Overview always open
-        // could only say what the filter's `All projects` says.
-        if self.overview_open() {
-            sidebar = sidebar.child(self.render_overview_rail_list(ui, cx));
-            return self.finish_rail(sidebar, ui, window, cx);
-        }
         sidebar = sidebar.child(self.render_rail_search(ui, cx));
 
         // The one section label, fixed above the scroll area with its own
@@ -226,8 +218,7 @@ impl SplitlaneApp {
             &display_order,
             |index| self.workspaces.get(index).and_then(|ws| ws.group),
             &self.project_groups,
-        )
-        .with_last(self.general_idx());
+        );
         for (position, &ws_idx) in sections.ungrouped.iter().enumerate() {
             list = self.project_block(list, ws_idx, position > 0, &shared, cx);
         }
@@ -242,10 +233,6 @@ impl SplitlaneApp {
             list = list.child(ungrouped_drop_band(ui, cx));
         }
         list = self.render_group_sections(list, &sections, &shared, window, cx);
-        if let Some(ws_idx) = sections.last {
-            let separated = !sections.ungrouped.is_empty() || !sections.groups.is_empty();
-            list = self.project_block(list, ws_idx, separated, &shared, cx);
-        }
 
         let list = div()
             .id("agents-sidebar-list")
@@ -269,18 +256,6 @@ impl SplitlaneApp {
         {
             sidebar = sidebar.child(line);
         }
-        self.finish_rail(sidebar, ui, window, cx)
-    }
-
-    /// The rail's foot: its banners, then the limits and the door to the
-    /// application layer. The same under the full rail and the thin one.
-    fn finish_rail(
-        &mut self,
-        mut sidebar: gpui::Div,
-        ui: crate::theme::UiColors,
-        window: &mut gpui::Window,
-        cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
         for banner in self.render_sidebar_banners(cx) {
             sidebar = sidebar.child(banner);
         }

@@ -1,8 +1,8 @@
 # What every agent is doing, and how the rail says so
 
 This page covers the status words, the detector that sets them, who owns
-`Thread::status`, when a desktop notification fires, the chip in the title
-bar, and the Overview it opens. Each block gives a rule, the case that forced it, and
+`Thread::status`, when a desktop notification fires, and the `Activity` chip and
+popover above the panes. Each block gives a rule, the case that forced it, and
 what would re-open it. The interface side of the same reasoning is in
 [design-decisions.md](design-decisions.md).
 
@@ -566,13 +566,7 @@ the active one draws no panes at all, and an off-screen run finishing showed
 nothing but a dot going out. `should_fire_desktop_notification` therefore asks
 `SplitlaneApp::surface_is_seen` (by terminal entity id) or `thread_is_seen` (by
 surface record id). They are two doors onto one answer: the window is active
-**and** the surface's terminal is drawn in one of the Overview's columns, not
-covered by Settings and not swapped for a diff or a file there. It used to be
-"the active tab of a pane of the active container", and that outlived the
-panes: once the Overview became the only mode, every session of the active
-project counted as seen in a pane nothing drew, and finished without a
-notification or an unseen mark. The frame loop that clears the mark asks the
-same question. An
+**and** the surface is the active tab of a pane of the **active** container. An
 unresolved surface counts as unseen, deliberately. That is the case the app
 knows least about, and a completion nobody hears about is worse than a toast for
 something that happened to be visible.
@@ -620,9 +614,9 @@ because it was resolved for the seen-check. `surface_name` resolves it to the
 string the rail row carries: the thread's title where there is a record, the
 tab's label where there is not. That is the order `attention_queue` uses, so the
 popover and the notification cannot call one surface two things.
-`surface_name` searches **every** container, while `surface_is_seen` looks only
-at the Overview's columns. That difference is the point: being out of sight is
-what makes a surface unseen, and naming is the opposite question -
+`surface_name` searches **every** container, while `surface_is_seen` searches
+only the active one. That difference is the point: being outside the active
+container is what makes a surface unseen, and naming is the opposite question -
 a notification fires precisely for a surface nobody is looking at. `None` keeps
 the project as the fallback, because a name the app cannot verify is worse than
 the wider one it can.
@@ -679,7 +673,7 @@ entry cannot outlive the run it measures.
 
 **A wait is announced by whichever source learns of it first, and by that one
 alone.** A session opened by another session, with no hook frames arriving,
-stood on a permission ask: the row said `waiting`, the title bar's chip counted
+stood on a permission ask: the row said `waiting`, the Activity chip counted
 it, and no notification went out. The detector had read the wait and had
 nothing to send it with, because the only caller of the "needs input"
 notification was the `ai.notification` handler. For the sessions nobody is
@@ -923,20 +917,6 @@ pass, the second because the status file of a process that is not running is
 never opened. It is a property of an idle session: under any other word it is
 reported as zero.
 
-**In the Overview such a session is in Working, and its dot stays idle.** The
-Overview first read only the session's state, so the row went to Idle with
-nothing to tell it from an agent at rest, while the rail beside it said
-`idle · 1 shell`. A session that is idle for a day leaves the Overview, so a
-background command that never ended (a wait loop for a file that never came,
-seen running for more than a day) was not shown anywhere in it. Working is
-where it belongs because of what it asks of a person: nothing yet, and it is
-not done. A section of its own would be a fifth heading that asks the same
-thing as Working, and the row would move between them each time the agent
-woke. It keeps the rail's order like every row of Working, and says
-`idle · 1 shell · 6 min`, the time counted from the end of the turn. In a
-coordinator's summary it counts as working. The thin rail's project dot does
-not change: the state is still idle.
-
 ### What each colour means
 
 Four hues carry state, and each means one thing:
@@ -977,8 +957,8 @@ the launcher and the palette.
 **The ring of an unread result stays in the accent.** In the attention hue it
 would light on every finished turn and the hue would stop meaning "come here".
 An unread result is news, not a request; the ring, the word `finished` and its
-row in the Overview already say it. Shape tells it from a working dot: filled is
-going, hollow is done. For the same reason the title bar's chip tints its pill
+row in Activity already say it. Shape tells it from a working dot: filled is
+going, hollow is done. For the same reason the Activity chip tints its pill
 only for a failure. A waiting session is a filled attention dot on the neutral
 pill and an unread result a ring in the accent.
 
@@ -1432,11 +1412,6 @@ and "now" is the safe side: a session is never taken off a list early.
 
 ## `Thread::finished_unseen`, the Activity chip, and the popover
 
-The popover this section describes was replaced by the Overview (see
-"The Overview" below). The chip, the mark and its two levels are as written
-here; what is said about the popover's title, sections and empty state is the
-reasoning it was built on, kept because the Overview inherits it.
-
 **`Thread::finished_unseen` is the read/unread axis, and it is not a sixth
 status word.** The five status words all answer *what is this session doing*.
 Whether **you** have looked since a run ended is a different property: it is
@@ -1594,7 +1569,7 @@ row's one shape rule: status versus command. Every state opens the same
 destination, so there is one thing to learn to click. Hover uses the **shared**
 `border_hover`, deliberately not a softer one: a softer hover would be one more
 carrier spending the brightness axis, and hover answers *is this clickable?*,
-which the chip is - it opens the Overview.
+which the chip is - it opens `Activity`.
 
 **The scale is built on read / unread, not waiting / finished.** A scale of
 `error > waiting > finished > running > idle`, with an uncollected result at the
@@ -1711,284 +1686,7 @@ session moving on**, while `running` clears only when the work ends, which would
 turn the popover from "what wants me, and what happened while I was out" into a
 dashboard held open. The rail is already the list of everything.
 
-## The Overview
-
-The Overview is one queue of every session in every project, and it took the
-Activity popover's place: `⌘⇧K` and the chip open it. Its order and its
-groups are a pure function (`app/overview/model.rs`) of plain facts read
-from live state (`app/overview/facts.rs`); the rules below are the ones that
-are not visible in that code.
-
-**It takes the whole main area.** No pane is drawn while it is open, the way
-none is drawn under Settings. That is what lets its right side be the only
-place the selected session is drawn. A session asked for from anywhere
-while it is open - a rail click, `⌥⇥`, a notification, the palette,
-`splitlane focus` - opens in the current column with the keyboard in its
-terminal (`overview_takes_session`). A session's diff and its files show
-in its column too (below).
-
-**It is the only mode.** The window opens on it, with or without a saved
-one, and nothing closes it: `Esc` in the queue does nothing, and `⌘⇧K` and
-the chip bring the keyboard back to the queue. A project asked for - a click
-in the rail, its shortcut, `workspace.select` - becomes the queue's filter
-rather than its panes (`overview_show_project`). A session this window has
-no terminal for yet is placed in a pane the ordinary way, which starts one,
-and is then shown in its column; the pane is never drawn. Settings are drawn
-over the Overview and leave it as it was, and closing them hands the
-keyboard to the queue: the settings' own search field stays alive after
-they close, so the stale-focus pass would not see it as gone.
-
-**Each session is read through one door.** A session reports through its
-surface record's status or through a hook session bound to a pane, and the
-facts take each through exactly one: a pane session whose terminal belongs
-to an agent session's record lends that record its earlier wait time and
-nothing else. Counting both would draw one session twice.
-
-**Finished holds what you worked with, not only what you have not read.**
-It used to list unread results alone. A result read - and the session you
-are typing into is read the moment its turn ends, being on screen - went
-straight to Idle, among sessions untouched for hours, and the sessions of
-the last half hour had to be looked for there. So a session whose turn
-ended stays in Finished for 30 minutes (`RECENT_SECS`), counted from the
-later of the turn's end and its last time in a column: the one you keep
-open stays while you use it. Unread rows stay bold and read ones are a
-step quieter, in one order, latest first. `×` puts a session away into
-Idle at once, clearing its unread mark with it. Once a session has gone
-to Idle its turn's end is forgotten, so opening it again from Idle - which
-puts it in a column - does not bring it back to Finished under the click.
-The turn's end is recorded where a turn is news to the person - not for
-a shell, not for a turn an opener started - and is not saved: after a
-restart Finished starts empty again, as unread marks do.
-
-**The selected row does not move under the hand.** A row must not slide
-from under the pointer, or from under the arrows walking the queue, while
-the queue's state changes: a click would land on the next row. So the
-selected row stays where it was selected while the pointer is on the
-queue's rows or the queue has the keyboard; the counts in the headings
-follow the real state at once, so `NEEDS YOU · 3` over four rows is
-intended. Once neither holds - you are typing in a terminal - the hold is
-dropped for good and the row stands with its state. Kept longer, it put
-the session you were working in at the place you had picked it, deep in
-Idle under sessions untouched for hours; kept aside and brought back with
-the pointer, it moved that session back to Finished long after you had
-read it.
-
-**Opening lowers, selecting reads.** Opening the Overview lowers every fresh
-mark, as opening the popover did - the list has been seen, so the chip stops
-calling. Selecting a finished session clears its mark: the right side shows
-its screen, which is reading it. Going down the queue with `↓` therefore
-reads what it passes, and that is the cost of a right side that always shows
-the selected session.
-
-**Answering from the row.** A selected Claude Code session waiting on a
-menu gets one button per choice, the digits the phone would press. The menu
-is read from the bottom of the session's screen, not from its transcript,
-because the screen is what the digit lands on: a numbered list that is not
-the last thing drawn is not offered. At the press the screen is read again,
-and the digit is sent only if the session still waits and the menu still
-offers it. A choice that changes what the agent may do from then on - `don't
-ask again`, `always allow access`, `allow all edits during this session` - is
-never a button: it is decided in the terminal, where its whole sentence can
-be read. Since such choices are worded in more ways than a list can know,
-any yes that says more than `Yes` is kept there too, and a wrapped line is
-joined to its choice before the choice is judged: a label cut at `don't`
-would pass for an ordinary one. A line that does not start under its
-choice's text refuses the whole menu rather than guess at it. A choice after which the
-agent waits for what to do instead puts the keyboard in the session's
-terminal in its column, where the person types it. Other agents get no buttons;
-Codex's question is not in its files, and a guess at its menu could press
-the wrong thing.
-
-**The right side is the session's own terminal.** It is the same terminal
-view the pane draws, not a copy: since no pane draws while the Overview is
-open, it has one place on screen, and typing, scrolling, selecting and a
-draft half typed all carry over to the pane and back.
-
-**Two sessions side by side, each in one place** (`overview::panes`). The
-right side holds one or two columns, from any projects. A click on a row
-replaces the session in the current column; `⌘`-click and `⌘⏎` open a row
-beside it. A session already open in a column is never drawn in the other:
-its terminal has one size, and two columns of different widths would resize
-it in turn every frame. Asking for it makes its column current instead. The
-arrows replace as they walk the queue, so the row they arrive at is already
-on screen when `⌘⏎` is pressed on it; the column brings back the session
-that row replaced and puts this one beside it, which is what "open it beside
-the one I was in" means from the keyboard. The current column carries the
-focus border, the role that means "your keystrokes land here", and not the
-accent the first drawings gave it: the accent means an agent at work, and an
-outline in it beside a session's own dot was two greens saying different
-things - the same reason the pane's focus border stopped being the accent.
-
-These are columns the Overview draws, not panes of a layout tree. The tree
-and its panes would bring their resizing and drag geometry, which know
-nothing of projects, but every handler around them finds "the project that
-owns this pane", and the pane's header, the diff, the file tree and port
-tracking all read the project that is active rather than the session's own.
-A pane holding another project's session would get none of them right.
-
-**The dividers keep what you set, not what the window was.** Until the queue's
-divider is dragged, one session takes the width a session needs and the queue
-the rest, and two share the room with the queue at its minimum. Once dragged,
-the queue keeps its width and the columns share what is left, the left one by
-the share its own divider was dragged to. Each column keeps 320 px, room for a
-prompt, and the queue its own minimum. The sizes live on the app, not on the
-open Overview, so it opens the way it was left.
-
-**The Overview is where the last run left it.** The session file keeps
-the sessions in its columns and which was current, and
-the two sizes. Columns are kept by surface id; a plain pane's terminal has
-no id that outlives the process, so such a column is not brought back, and
-a session that has ended since is skipped. A width saved on a larger screen
-is fitted to this window each frame rather than trusted, so the columns
-keep their minimum. The row of a column brought back at launch is not held
-in place the way a clicked row is: a session still starting up would have
-stayed under Working after it settled to idle.
-
-**Search stays where the Overview is.** The rail that carried `Go to
-project or session` is thin while the Overview is open, so the field moved to
-the head of the queue, where the filter and `+` already are. It opens the same
-`⌘K` palette. A session picked there opens on the right, in the current
-column or, with `⌘`, beside it, rather than focusing its pane: that took the
-person out of the Overview to a layout they had not asked for.
-
-**A session's files open inside its column.** The docked Files panel roots
-on the project on screen, and with two sessions side by side - from two
-projects, or two worktrees of one - there is no one project on screen. So in
-the Overview the tree opens from a column's header, roots on that session's
-own directory, and draws inside the column, beside its terminal, where it
-cannot be read as the other session's. It is still the app's one tree: opened
-from the other column it moves there, and it closes with its column, when the
-column takes another session, and when the Overview closes, rather than
-reappearing docked at the window's edge. The tree's keys stop at the
-tree, since the queue around it walks on the same arrows.
-
-**A column shows its session's diff or a file in the terminal's place.**
-`Review diff` and a file picked in the column's tree used to leave the
-Overview for a pane. Now the column draws them instead of the terminal
-(`InColumn` in `overview/files.rs`), and `Terminal` in the header brings the
-terminal back, as do `⏎` on the row and anything that asks for the session.
-The diff is of the session's own directory - its worktree, if it has one -
-so two sessions of one project each review their own changes. One column
-holds one session, and what it shows instead goes with it: closing the
-column or giving it another session drops the diff or the file. While a
-column shows something else its terminal is not drawn at all, so the
-Overview does not claim it for that frame.
-
-**A dragged row offers only what it can do.** With one column open it offers
-"replace" over most of it and "open beside" over its right part; with two it
-offers "replace" on each and nothing beside, since a third column would be too
-narrow to work in. A row is not offered its own column. GPUI tells whether a
-drag is in flight but not what is dragged, so the row's drag records its
-session on the open Overview and the frame after the drag ends clears it -
-the same answer the rail's surface drag gives.
-
-**A session takes its column's size.** While sessions moved between their
-panes and the Overview, a program on the main screen - Claude Code in its
-default mode, a shell - was held at its pane's size in the Overview: such a
-program redraws for each new width into its scrollback, and one widened for
-the Overview and narrowed back for its pane was found with lines doubled
-where the screen met its history and its prompt out of view. With the
-Overview the only place a session is drawn there is no second size to go
-back to, so the hold is gone and the terminal is laid out at its column's
-size like any other. Its width now changes only when the column does - a
-divider dragged, a second session opened beside or closed - which is the
-same cost a pane resized by hand always had. The footer under it is two rows
-high before the prompt has been read, so its arrival does not resize the
-terminal a second time.
-
-**Buttons read the screen sparingly.** The menu under a waiting row is read
-from the screen as text, which walks the session's whole history on the
-render thread, so it is read again only when the terminal has printed since,
-and at most every 300 ms while it prints. The Overview repaints itself twice
-a second while open, so the times on the rows move when nothing else
-redraws the window.
-
-**A shell is in the queue only while it runs a command.** It is a quiet row
-of Working that says what it runs, `$ pnpm dev` - the oldest command under it, since a
-build script's compiler comes and goes - and how long it has run, read from
-the same census as the rail's `Active only`. At its prompt a shell needs
-nobody and is left out, Idle included: a section that listed every open
-shell would bury the agents in it.
-
-**A coordinator's side lists its sessions, not its branch.** The question a
-selected coordinator raises is how its work stands, and its sessions mostly
-run on branches of their own, so the branch under it says little. Each of
-its sessions is a line with its state and its time, and a click selects it.
-In a group that keeps names private they are `a session`: selecting the
-coordinator names it, not the sessions under it.
-
-**Hovering a row glances at it without selecting it.** Selecting reads a
-finished result and moves the right side, so a look that should change
-neither is the row's last lines shown while the pointer rests on it: the
-last three lines of its screen with something on them, verbatim, in the
-terminal's font, so they read as the session's output and not as one more
-control. A waiting row shows its whole question and the choices its menu
-ends with instead. The selected row of Needs you has its buttons there
-instead.
-
-The lines float in a card under the row, over the rows that follow. Drawn
-inside the list they pushed every row below down: the list jumped each time
-the pointer stopped, and the row that slid under the pointer opened its own
-lines next. The card leaves out the input box an agent such as Claude Code
-draws at the bottom of its screen - everything from the upper of its two
-rules down, the prompt and the model, context and mode lines under it -
-because those lines are the same on every session and told the glance
-nothing. Only that shape is cut: two rules of plain horizontal strokes, at
-most a few lines apart, in the screen's last ten lines. A lone rule, rules
-further apart, or a separator that crosses columns may be the session's
-own output - a table under a header, a framed block - and hiding the
-latest output is worse than showing the box.
-
-The lines open once the pointer has rested on a row for about half a second,
-and never under the selected row. Both used to open at once: keyboard
-selection drew the lines under a quiet row, and hovering another row moved
-them there. Seen in use with two sessions open, a pointer travelling down to
-click or drag the row under the selected one closed the selected row's lines
-on the way, the rows slid up under it, and the click landed on the lines of
-the row it had meant to pass. The selected session is open on the right in
-full, so lines under its row said nothing that was not already on screen. The screen is read again only when it has printed since, and at
-most every 300 ms, for the same reason as the buttons. A row that may not
-name its session shows none.
-
-**A new session is started where the person is.** The `+` in the header,
-and `⌘N` while the Overview is open, open one card: project, agent, task.
-The project is chosen, never guessed from the task, and what is chosen
-first is the project the filter shows, else the selected row's, else the
-one the Overview last started a session in, else the one on screen, with
-General last in the list. The session starts in the rail rather than in a
-pane, since no pane is drawn while the Overview is open, and it is selected
-at once, so its terminal is the right side; a project that gives sessions
-their own branch makes it first and the row waits as starting. While the
-card is open the queue's keys are off: a digit typed into the task must not
-answer the selected session.
-
-**A terminal is one of the card's choices, after the agents.** With it the
-field asks for a command instead of a task, typed into the shell once it
-starts, and empty for a shell at its prompt. A shell at its prompt needs
-nobody and is not in the queue, so one just started from the card would have
-had no row, and its column, which keeps only sessions the queue knows, would
-have closed as it opened. While it is open on the right it is an idle row;
-closed there, it goes back to being only in its project.
-
-**General is a folder of its own, always last.** A session that belongs to
-no project still needs a folder, and the home directory is the wrong one:
-an agent started there can read everything the person has. So
-`~/Splitlane/general` is made on the first launch without asking, and its
-project is drawn under every group in both rails, with a sign instead of
-two letters - it is the way in without a project, not one project among
-the others. A quiet General has no dot, since a dot there would claim a
-state. Closing it lasts until the next launch.
-
-**The rail thins.** While the Overview is open the rail lists the projects
-with something going on - at work, waiting, failed, or with a result nobody
-has read - each with one dot for the most pressing; the rest fold behind
-`N quiet projects · Show all`. A project in the filter is kept by its id, so
-closing a project above it does not move the filter to its neighbour.
-
-## Running sessions in the queue, and the rail's `Active only`
-
-This was written for the Activity popover, which the Overview replaced; its
-Working section holds running sessions by the same reasoning.
+## Running sessions in Activity, and the rail's `Active only`
 
 **The list once left running sessions out, and the reasons were sound for a
 few projects.** With four agents, "running" was usually all of them, and a
@@ -2034,7 +1732,7 @@ yellow dot, and with nothing failed or waiting the chip sits at the
 neighbouring buttons' step. `finished` is left out of the summary: an unread
 result already has the ring on its rail row and its section in the list. With
 agents open and none of the three to report, the chip names the surface it
-opens - `Overview` - on a neutral dot, so an announcement still has somewhere
+opens - `Activity` - on a neutral dot, so an announcement still has somewhere
 to play.
 
 **When the bar is short, words go first and then `running`;
@@ -2078,9 +1776,7 @@ a short rail from reading as a broken one.** It counts hidden session rows and
 the projects something was hidden from, and is not drawn when nothing is
 hidden. The filter is a preference of the window, not a setting, so it is kept
 in the session file (`rail_active_only`) beside the rail's width rather than in
-`splitlane.json`. *Removed:* the `toggle_active_only` action and its chord
-went with the pane actions when the Overview became the only mode; what
-follows is why the chord was scoped the way it was. Its chord was `⌥A` on every platform, and it was
+`splitlane.json`. Its chord is `⌥A` on every platform, and it is
 **not** global: Option+A types `å` on a Mac layout and is Meta-A to anyone
 using Option as Meta, so a global binding would take a key the terminal needs.
 It fires only while neither a terminal nor a text field is on the focus path

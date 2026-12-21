@@ -9,6 +9,15 @@ use gpui::actions;
 actions!(
     splitlane,
     [
+        SplitHorizontally,
+        SplitVertically,
+        ClosePane,
+        NewTab,
+        CloseTab,
+        FocusLeft,
+        FocusRight,
+        FocusUp,
+        FocusDown,
         JumpNextWaiting,
         NewWorkspace,
         CloseWorkspace,
@@ -33,17 +42,23 @@ actions!(
         ScrollPageUp,
         ScrollPageDown,
         CloseWindow,
-        // The pane actions (splits, pane and tab close, directional focus,
-        // zoom, layout presets, swap, add pane, the Composer, broadcast
-        // groups, the multi-diff tab, the rail's group keys and its Active
-        // only filter) used to sit here. They were removed when the Overview
-        // became the only mode: nothing draws panes or that rail any more, so
-        // each one acted on something hidden, and ⌘W closed the session shown
-        // in an Overview column.
+        ToggleZoom,
+        // `LayoutMainVertical` and `LayoutTiled` used to sit here. Both drew
+        // a nested tree, and a container's panes are one row or one column of
+        // at most three now; a preset that produced a grid would have made the
+        // toolbar's Orientation control - which states one of two answers -
+        // wrong. Removed rather than re-pointed, like the mode switchers.
+        // These two remain: they are the Orientation control, not presets.
+        LayoutEvenHorizontal,
+        LayoutEvenVertical,
+        LayoutGrid,
         OpenFileInEditor,
+        SplitEqualize,
+        SwapPane,
         ToggleSearch,
         ToggleSearchRegex,
         ToggleSearchCase,
+        UndoClosePane,
         SearchNext,
         SearchPrev,
         DismissSearch,
@@ -96,12 +111,20 @@ actions!(
         MarkdownFindPrev,
         MarkdownFindDismiss,
         MarkdownCopy,
+        // Open the multi-worktree diff view for the active workspace's repo. Resolves
+        // the repo from `active_idx`'s `repo_root` and opens a `DiffView` tab
+        // seeded with every sibling worktree. Also invoked directly by the
+        // sidebar group header's "Diff all" button.
+        OpenMultiDiff,
         // Toggle the dedicated Git Diff mode (AppMode::Diff): a full-screen diff
         // surface entered via the CLI / Diff / Agents sidebar toggle.
+        // Distinct from `OpenMultiDiff` (the ephemeral tab path), which
+        // stays alive as a secondary entry.
         OpenDiffView,
         // The design's `⤢` on the Review header: give the review the whole
         // window (one pane, no Files panel), and give it back on the second
         // press.
+        DiffFullWindow,
         // Copy the hunk under the
         // cursor as a unified diff (Ctrl+Shift+C inside the DiffView context).
         CopyDiffHunk,
@@ -139,15 +162,25 @@ actions!(
         // remembered agent: choosing which agent is the whole content of the
         // decision, and a remembered default would hide it.
         NewAgent,
+        // CLI cockpit steering. `OpenComposer` anchors the multi-line prompt
+        // Composer to the focused pane; `ToggleBroadcastMember` and
+        // `OpenBroadcastGroups` manage the named pane groups the
+        // Composer's broadcast mode targets.
+        OpenComposer,
+        ToggleBroadcastMember,
+        OpenBroadcastGroups,
         // Triage & launch.
-        // `OpenAttentionQueue` opens the Overview, the queue of every session
-        // across projects (the name is kept: keymaps refer to it); `OpenLaunchPad`
+        // `OpenAttentionQueue` lists every WaitingForInput session
+        // cross-workspace with its question + wait time; `OpenLaunchPad`
         // opens the preset library and the editor for one. It used to be the
         // worktree + split + agent + prefill modal; both halves of that are
         // on the rail now (`+ agent`, `+ worktree`).
         ToggleFilesSidebar,
         OpenAttentionQueue,
         OpenLaunchPad,
+        // The rail's `Active only` filter: hides the sessions nothing is
+        // happening in, and the projects left with none.
+        ToggleActiveOnly,
         // The Running sheet: every agent session, command and held session
         // at work, to look over and close.
         OpenRunning,
@@ -183,6 +216,28 @@ actions!(
         // between: the answer is read out of the session's own `.jsonl`, which
         // is there whether anything is drawing it or not.
         CopyLastAnswer,
+        // From the design's keyboard table.
+        //
+        // `FocusPreviousPane` is the design's "Previous pane" (⌃⇥): back to
+        // the pane that held focus before this one, which is a different
+        // question from any of the four directional moves - a return, not a
+        // step.
+        FocusPreviousPane,
+        // A project group's label in the rail, while it holds focus: `←`
+        // folds the group, `→` opens it, `⏎` renames it - the same keys a
+        // project row answers to.
+        CollapseRailGroup,
+        ExpandRailGroup,
+        RenameRailGroup,
+        // `AddPane` is the design's ⌥\: one more pane, up to the limit. The
+        // `Add pane` button in the toolbar is the same gesture with a mouse.
+        //
+        // It was `ToggleSplit` and it toggled - adding from one pane and
+        // collapsing to the focused one from several. That was taken
+        // apart: one name is one action, and the collapse it hid had no name at all.
+        // The old **config key** still resolves (`keybindings::registry`), so a
+        // user's `shortcuts` override survives the rename.
+        AddPane,
         // `NewShell` is the design's ⌃⌘N, and the keyboard half of the rail's
         // `+ shell`. `NewAgent` already covered ⌘N; a shell had only the
         // button, which left it out of the palette entirely (every action must

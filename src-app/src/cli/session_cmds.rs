@@ -308,8 +308,8 @@ pub fn show(
         super::print_json(&result)?;
     } else {
         match result.get("displaced_surface_id").and_then(Value::as_u64) {
-            Some(displaced) => println!("{surface_id}\tshown, in place of {displaced}"),
-            None => println!("{surface_id}\tshown"),
+            Some(displaced) => println!("{surface_id}\tin a pane, in place of {displaced}"),
+            None => println!("{surface_id}\tin a pane"),
         }
     }
     Ok(EXIT_OK)

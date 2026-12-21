@@ -202,10 +202,13 @@ pub mod space {
     pub const PAGE: Pixels = px(34.);
 }
 
-/// Row heights: 40 title bar · 34 pane header, buttons, dialog
+/// Row heights: 44 toolbar · 40 title bar · 34 pane header, buttons, dialog
 /// rows · 30 search · 28 project row & status bar · 25 session row.
 pub mod row {
     use super::*;
+
+    /// The project toolbar above the panes.
+    pub const TOOLBAR: Pixels = px(44.);
 
     /// The window's title bar (client-side decorations only).
     pub const TITLE_BAR: Pixels = px(40.);
@@ -236,10 +239,11 @@ pub mod row {
 pub mod popover {
     use super::*;
 
-    /// The tallest a list in a popover grows before it scrolls - the
-    /// Overview's filter menu. About fifteen rows, rather than the card
-    /// running off a laptop screen.
-    pub const LIST_MAX: Pixels = px(440.);
+    /// The tallest the Activity list grows before it scrolls. About fifteen
+    /// rows: the sections that need the reader stay on top and the running
+    /// ones scroll under them, rather than the card running off a laptop
+    /// screen.
+    pub const ACTIVITY_LIST_MAX: Pixels = px(440.);
     /// The widest a running row's session name is drawn before it ends in an
     /// ellipsis, so the project and the turn's time keep their place.
     pub const RUNNING_NAME_MAX: Pixels = px(150.);
@@ -282,77 +286,6 @@ pub mod group {
     pub const RULE_GAP: Pixels = px(2.);
     /// The naming field's height inside the label row.
     pub const FIELD: Pixels = px(20.);
-}
-
-/// The Overview: the queue of every session, and the selected one beside it.
-///
-/// Geometry, not type: the text sizes on this screen are the scale's own.
-pub mod overview {
-    use super::*;
-
-    /// A session's files, inside its column: narrower than the docked
-    /// panel, since the terminal beside it shares the column.
-    pub const FILES_W: Pixels = px(248.);
-    /// What the files give way to in a narrow column: the terminal keeps
-    /// room for a readable line, and the tree keeps room for a name.
-    pub const FILES_MIN: Pixels = px(140.);
-    pub const SCREEN_MIN: Pixels = px(180.);
-    /// A row that needs the reader, in Needs you or Finished.
-    pub const ROW: Pixels = px(40.);
-    /// A row of Working or Idle, a step quieter than the rows above it.
-    pub const QUIET_ROW: Pixels = px(34.);
-    /// A session drawn in its opener's bracket.
-    pub const MEMBER_ROW: Pixels = px(28.);
-    /// The column a row's name takes, so the texts beside it line up.
-    pub const NAME: Pixels = px(140.);
-    /// Between two sections of the queue.
-    pub const SECTION_GAP: Pixels = px(28.);
-    /// The state dot at the head of every row.
-    pub const DOT: f32 = 8.;
-    /// A project's dot in the thin rail: the rail's own dot size.
-    pub const PROJECT_DOT: f32 = 6.;
-    /// The project's mark: two letters on a tag.
-    pub const MARK_W: Pixels = px(20.);
-    pub const MARK_H: Pixels = px(16.);
-    /// Where the queue stops giving way to the selected session.
-    pub const QUEUE_MIN: Pixels = px(420.);
-    /// The selected session's side, when the window has room for it.
-    pub const DETAIL: Pixels = px(640.);
-    /// The narrowest a session's column may be dragged: room for a prompt
-    /// and a line of output.
-    pub const PANE_MIN: Pixels = px(320.);
-    /// The gap between the queue and a column, or between two columns, and
-    /// the grab zone in it.
-    pub const DIVIDER: Pixels = px(10.);
-    /// The grip drawn in a divider's middle, so the grab zone is findable.
-    pub const GRIP_W: Pixels = px(2.);
-    pub const GRIP_H: Pixels = px(32.);
-    /// The mark on a row that says which column its session is open in.
-    pub const MARKER_W: Pixels = px(14.);
-    pub const MARKER_H: Pixels = px(10.);
-    /// The picture over the right side's hint when no session is open.
-    pub const EMPTY_ICON: Pixels = px(28.);
-    /// The filter's menu: room for a group's name beside `names private`.
-    pub const FILTER_MENU: Pixels = px(248.);
-    /// Where what is under a selected row starts: past its dot and mark,
-    /// under its name.
-    pub const BELOW_INDENT: Pixels = px(58.);
-    /// The column the labels under the selected session sit in.
-    pub const FACT_LABEL: Pixels = px(72.);
-    /// The new-session card under the header's `+`: room for a project's
-    /// name and both agents side by side.
-    pub const NEW_SESSION: Pixels = px(340.);
-    /// The tallest the card's project list grows before it scrolls.
-    pub const NEW_SESSION_LIST_MAX: Pixels = px(220.);
-    /// The tallest a column's strip of questions to a person grows before
-    /// it scrolls: three requests and their heading, leaving the terminal
-    /// most of a short column.
-    pub const DRIVE_QUESTIONS_MAX: Pixels = px(200.);
-    /// How much of the waiting colour tints the Needs you block. The light
-    /// theme takes more: at the dark theme's share the block's edge all but
-    /// disappears on white, and the block is held up by its dots alone.
-    pub const WAIT_TINT_DARK: f32 = 0.12;
-    pub const WAIT_TINT_LIGHT: f32 = 0.19;
 }
 
 /// Elevation, as `(y offset, blur radius)` in points.
@@ -568,8 +501,9 @@ mod tests {
             );
         }
 
-        let row_scale = [40., 34., 30., 28., 25.];
+        let row_scale = [44., 40., 34., 30., 28., 25.];
         for value in [
+            row::TOOLBAR,
             row::TITLE_BAR,
             row::HEADER,
             row::SEARCH,
@@ -643,6 +577,7 @@ mod tests {
         assert!(mono::PATH > mono::LABEL);
         assert!(mono::LABEL > mono::HINT);
 
+        assert!(row::TOOLBAR > row::TITLE_BAR);
         assert!(row::TITLE_BAR > row::HEADER);
         assert!(row::HEADER > row::SEARCH);
         assert!(row::SEARCH > row::PROJECT);

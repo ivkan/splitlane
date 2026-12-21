@@ -2134,6 +2134,8 @@ pub enum TerminalEvent {
     /// A server/service was detected in PTY output (e.g. "Listening on :3000").
     /// Enriches the bare port from the OS port scan with label and URL.
     ServiceDetected(ServiceInfo),
+    /// Escape pressed while swap mode is active - requests cancellation.
+    CancelSwapMode,
     /// The surface's terminal now runs in a session of the session host, or
     /// in another one than before. The saved layout records which, and is
     /// what the next window finds the session by, so it is written now and
@@ -2672,6 +2674,8 @@ impl Render for TerminalView {
             keystroke_at,
         );
 
+        let terminal_body = terminal_element;
+
         // Search overlay bar
         let search_active = self.search_active;
 
@@ -2775,7 +2779,7 @@ impl Render for TerminalView {
                 this.reset_terminal(cx);
             }))
             .size_full()
-            .child(terminal_element);
+            .child(terminal_body);
 
         if search_active {
             // Add "Search" key context for search-scoped bindings

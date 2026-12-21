@@ -63,6 +63,14 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.7.0" date="2026-12-21">
+      <description>
+        <p>Splitlane returns to the project workspace of 0.4.0: projects open
+        on their panes again, with splits, tabs, the layout actions and
+        project groups. The Overview is removed. The pane header now says how
+        long a session has been in its state.</p>
+      </description>
+    </release>
     <release version="0.6.4" date="2026-12-18">
       <description>
         <p>Finished in the Overview keeps the sessions you worked with for 30

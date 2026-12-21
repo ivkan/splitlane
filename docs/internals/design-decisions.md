@@ -6,7 +6,7 @@ relevant block before changing the behaviour it covers, and add to this file
 rather than scattering the reasoning into comments.
 
 The agent-status half of the interface (status words, the detector,
-notifications, the title bar's chip and the Overview) is in
+notifications, the `Activity` chip) is in
 [agent-state-and-the-rail.md](agent-state-and-the-rail.md).
 
 ## The find bar is one bar in two places
@@ -115,11 +115,6 @@ whether an empty pane exists, not whether a launcher is on screen.
 it.** Renaming an action silently unbinds every `shortcuts` override written
 against the old key. `registry::RENAMED` is the way out: one name is written
 down, listed and shown, and the old one is a door onto it.
-
-*Removed:* `add_pane`, its `toggle_split` alias and the other pane keyboard
-actions went when the Overview became the only mode. Nothing draws panes any
-more, so each one acted on a hidden pane. `RENAMED` stays, empty, for the next
-rename.
 
 **The name in a launcher row is `flex_1`, and that is load-bearing.** Its width
 comes from the flex algorithm, not from measuring the text: a content-basis
@@ -275,33 +270,22 @@ session schema version is **not** raised for this: the loader refuses a version
 it does not know, so a bump would make every earlier build treat a session with
 groups as corrupt, while additive keys are read past.
 
-**Groups are gone from the screen (0.6.2).** With the Overview the only
-mode, the rail that drew groups is not drawn, so nothing showed a group or let
-anyone fold, rename or unmark one. What was left still acted: a group filter in
-the Overview's menu, and `Keep names private` turning every row of a marked
-group into "a session in ‹group›" - in the place sessions are worked in - and
-the same in notifications, with no switch anywhere to undo it. Both stopped
-reading groups. The session file still carries them, so going back to an older
-version loses nothing. The rest of this section describes how groups worked.
-
 **Folding is only visual.** Folding a group hides its rows and nothing else:
-the Overview and notifications do not read it. If folding also hid names, a working
+Activity and notifications do not read it. If folding also hid names, a working
 group would have to be kept open just to keep its names in notifications, and
 folding would stop serving its first purpose - getting rows out of the way.
 Two purposes, two switches; hiding names is `Keep names private`.
 
 **`Keep names private`.** The names inside a private group are shown only where
 the person looked for them: the open group in the rail, and `⌘K` for a query
-they typed. The Overview and notifications come to the person, so there only the
+they typed. Activity and notifications come to the person, so there only the
 group's name appears - a notification's summary and body are the only fields
 any of the three platforms is handed that vary per notification, and both are
 fixed words around the group's name. The label says `private`, because without
-it the Overview would be hiding names for no visible reason. In the Overview
-each of the group's sessions keeps its own row, named `a session in ‹group›`
-with no project mark and no text; the name comes back on the row the person
-selects, because selecting it is looking for it. The `opened by` tag goes with
-the name: the opener is in the same project. The counts are of sessions, so
-they do not change with privacy.
+it Activity would be hiding names for no visible reason. In Activity the
+group's sessions fold into **one row** where its highest session would stand;
+the chip and the section headings still count sessions, from the rows before
+folding, so the numbers above the list do not change with privacy.
 
 **A folded group says what is under it**, by the folded project's contract:
 `failed`, `waiting`, `running`, unread `finished`, one word per session, its
@@ -348,7 +332,7 @@ the signal. Three things are refused on purpose:
   not nest, and never above the projects without a group, which always come
   first.
 
-**Going to a session opens its group.** From `⌘K`, the Overview or `⌥⇥`, a session
+**Going to a session opens its group.** From `⌘K`, Activity or `⌥⇥`, a session
 in a folded group is shown with the group opened, a private one included: the
 person asked to go there.
 
@@ -631,10 +615,6 @@ two shapes and a mode. The action is `layout_grid` and it has **no default
 chord**: every unclaimed letter left in a terminal-facing context is one a shell
 would rather have.
 
-*Removed:* the `layout_*` and `split_equalize` actions, and the grid's own
-re-orientation path, went with the other pane actions when the Overview became
-the only mode. The grid form itself is still a valid saved layout.
-
 `PresetLayout` has `Grid` (`"grid"`) so "save current layout as a preset" does
 not quietly turn a grid into a column. It is exactly 2x2, not an arbitrary grid,
 and an old word is not re-pointed to mean it. `workspace.up` takes `grid` and
@@ -808,8 +788,7 @@ no lines to point at.
 
 **`read only` is settled, not deferred.** The promise the badge makes is that
 *this app has no object you can lose*, which is why closing a pane needs no
-confirmation, why `⇧⌘W` was safe (that chord, `close_pane`, was removed when
-the Overview became the only mode) and why the empty state offers two buttons and
+confirmation, why `⇧⌘W` is safe and why the empty state offers two buttons and
 no warnings - an editable surface would introduce the first losable object and
 reopen every one of those decisions. The case an editor serves, where the edit
 is faster than the sentence, is served by **`⏎`** (`open_file_in_editor`),
@@ -929,7 +908,7 @@ A door that ends the sessions - `stop`, `quit_and_stop`, the restart into an
 update where the window holds them - asks when a command would end, as it
 asks about a turn in progress, and names the commands. The card that offers
 to keep names them too, three by program and subcommand and then a count,
-and counts agents without naming them: their names are in the Overview, and in
+and counts agents without naming them: their names are in Activity, and in
 one line with the commands they would be a jumble. Its `Review…` opens the
 Running sheet so one command can be stopped and another kept, which neither
 answer on the card allows; leaving the sheet asks again. Neither answer there
@@ -1453,7 +1432,7 @@ The opener's row carries a count of what it opened, and the count folds
 them: a target of its own, because the row itself opens the opener in a
 pane like any session row. Folding is the person's and is remembered for
 that opener while the app runs; nothing folds by itself, and going to a
-folded session - from the Overview, a notification, the palette - opens the
+folded session - from `Activity`, a notification, the palette - opens the
 fold (`select_thread`). Folded, the opener says for the rows it is not
 drawing what a folded project says for its own, the two highest words of
 `failed`, `waiting`, `running` and unread `finished`, where its agent's name
@@ -1551,13 +1530,12 @@ nothing new.
 
 **The question is an ordinary wait, on the session that asked.** While it
 stands that session's row says `waiting`, with what it wants as the message,
-so it is in the rail and the Overview like any session
-that needs a person. It is answered where every wait is answered, at the
-waiting session: in its column in the Overview, a strip between the
-column's header and the terminal,
+so it is in the rail, the attention queue and `Activity` like any session
+that needs a person. It is answered where every wait is answered, in the
+waiting session's own pane: a strip between the header and the terminal,
 `Allow` and `Don't allow`, one row for each session asked about and no
 button that answers them all - the point of asking per pair is that nobody
-says yes without looking. It is not in the target's column, which may not be on
+says yes without looking. It is not in the target's pane, which may not be on
 screen and is not the one waiting.
 
 The agent's own state knows nothing of the question; it goes on saying
@@ -1597,11 +1575,9 @@ matched would offer it to somebody typing `api` to go to `api`, as the
 first row whenever `api` is not in a pane, and Enter would take the session
 back.
 
-In the Overview the row of a session another opened carries an
-`opened by ‹name›` tag where it stands on its own - in Needs you or Finished,
-or when its opener is not shown - and its opener's row carries it otherwise.
-The Activity list also said `asks for ‹name›` on a session waiting on a
-person's leave; the Overview does not say it yet. A notification that an opened session is
+In `Activity` the asking session's row says `‹project› · asks for ‹name›`
+where the branch would be, and the row of a session another opened says
+`‹project› · opened by ‹name›`. A notification that an opened session is
 waiting or has failed ends with `Opened by ‹name› in ‹project›.`, and the
 first one about a waiting session adds `‹name› can't answer for you.`,
 once per opener while the app runs: it explains why the person is being
@@ -2075,7 +2051,7 @@ it, a session at rest dimmed and with nothing to open.
   waiting or finished is `fleet.list`'s word, joined by surface id, so the
   phone has one vocabulary for state.
 - **A private group's names are shown.** `Keep names private` keeps names out
-  of what comes to the person - the Overview and notifications. The phone's list
+  of what comes to the person - Activity and notifications. The phone's list
   is a place the person goes to look, as the open rail is, so it names the
   sessions; `private` travels with the group for a phone notification to keep
   the rule when there is one.

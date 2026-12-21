@@ -285,9 +285,8 @@ impl SplitlaneApp {
                 style.bg(lerp_color(resting_background, hovered, delta));
             })
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                let beside = event.modifiers().secondary();
-                this.activate_command_palette_row_public(idx, beside, window, cx);
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.activate_command_palette_row_public(idx, window, cx);
                 cx.stop_propagation();
             }))
             .child(

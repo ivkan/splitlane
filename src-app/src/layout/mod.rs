@@ -7,7 +7,7 @@
 //! - at most [`MAX_PANES`] leaves, enforced by the insert itself rather than
 //!   by each of the seven call sites that used to re-check it;
 //! - one of **a row of N**, **a column of N**, or **a grid of four**
-//!   The first two are flat - exactly one container, whose
+//!   ([`PaneForm`]). The first two are flat - exactly one container, whose
 //!   children are all leaves - and a split in the other direction re-orients
 //!   that container instead of nesting a second one, so "which way are the
 //!   panes arranged" always has one answer. The grid is the only form that
@@ -24,12 +24,12 @@
 //! Module layout:
 //! - [`tree`] - core types, constants, ratio helpers, `new_split`
 //! - [`mutations`] - `split_at_*` and `swap_panes`
-//! - [`close`] - `remove_pane` (kept separate from
+//! - [`close`] - `close_focused` and `remove_pane` (kept separate from
 //!   `mutations` for the 280 LOC cap)
-//! - [`queries`] - read-only traversal
+//! - [`queries`] - read-only traversal + `equalize_ratios`
 //! - [`render`] - GPUI flex rendering with drag-to-resize
 //! - [`presets`] - `from_panes_equal`, and the flattening normalizer
-//! - [`navigation`] - focus the first leaf
+//! - [`navigation`] - `FocusDirection`, `FocusNav`, focus movement
 //! - [`serde`] - `serialize` / `from_layout_node`
 //! - [`flip_watch`] - the log warning for a pane whose width will not settle
 
@@ -44,6 +44,9 @@ mod render;
 mod serde;
 mod tree;
 
+pub use grid::PaneForm;
+pub(crate) use grid::{GRID_CELLS, cells_worth_keeping};
+pub use navigation::{FocusDirection, FocusNav};
 pub(crate) use tree::DIVIDER_PX;
 /// Only the drag clamp uses this number in anger; it is re-exported for the
 /// test that keeps it distinct from the targeting ladder's 320px threshold,

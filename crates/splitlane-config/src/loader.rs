@@ -683,15 +683,12 @@ mod tests {
     fn test_valid_minimal_config() {
         let json = r#"{
             "default_shell": "/bin/zsh",
-            "shortcuts": {"ctrl+t": "new_shell"},
+            "shortcuts": {"ctrl+t": "new_tab"},
             "commands": []
         }"#;
         let config = parse_and_validate(json);
         assert_eq!(config.default_shell, Some("/bin/zsh".to_string()));
-        assert_eq!(
-            config.shortcuts.get("ctrl+t"),
-            Some(&"new_shell".to_string())
-        );
+        assert_eq!(config.shortcuts.get("ctrl+t"), Some(&"new_tab".to_string()));
         assert!(config.commands.is_empty());
     }
 
@@ -1462,7 +1459,6 @@ mod tests {
                 host_session: None,
                 transcript_cwd: None,
                 idle_since: None,
-                shown_at: None,
             }),
         }
     }
@@ -1558,7 +1554,6 @@ mod tests {
             rail_width: None,
             files_width: None,
             rail_active_only: false,
-            overview: None,
             groups: Vec::new(),
         }
     }

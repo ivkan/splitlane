@@ -525,7 +525,7 @@ pub struct UiColors {
     /// The gutter between panes: darker than a pane so the split reads as a
     /// gap rather than as a border.
     pub gutter: Hsla,
-    /// Title bar and status bar - the app's own frame, as
+    /// Title bar, project toolbar and status bar - the app's own frame, as
     /// opposed to the content it frames.
     pub chrome: Hsla,
     /// A hairline inside a surface: the rule under a header, between two
@@ -860,7 +860,7 @@ impl UiColors {
         }
     }
 
-    /// The app's own frame - title bar, status bar, and the
+    /// The app's own frame - title bar, project toolbar, status bar, and the
     /// rails - dimmed one step while the window is not focused.
     ///
     /// This is the one place the chrome fill is decided. It used to be read

@@ -144,7 +144,7 @@ pub(crate) fn surface_origin_words(
 }
 
 /// One question a session put to a person: may it send messages to a session
-/// they opened. Answered in the asking session's column in the Overview.
+/// they opened. Answered in the asking session's own pane.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DriveQuestion {
     /// The surface records of the session asking and the session asked for.
@@ -1713,6 +1713,13 @@ impl Pane {
         self.show_surface(TabContent::Markdown(markdown), cx);
     }
 
+    /// Append a multi-worktree diff tab and select it. Like markdown tabs,
+    /// `DiffView` emits no pane-level events, so no subscription is needed;
+    /// closing the tab drops the entity (and any future watchers it owns).
+    pub fn show_diff(&mut self, diff: Entity<DiffView>, cx: &mut Context<Self>) {
+        self.show_surface(TabContent::Diff(diff), cx);
+    }
+
     /// Subscribe to a terminal's events - close tab on exit, repaint on title change.
     fn subscribe_terminal(terminal: &Entity<TerminalView>, cx: &mut Context<Self>) {
         cx.subscribe(terminal, |this, terminal, event: &TerminalEvent, cx| {
@@ -1734,6 +1741,7 @@ impl Pane {
                 TerminalEvent::CwdChanged(_)
                 | TerminalEvent::ActivityBurst
                 | TerminalEvent::ServiceDetected(_)
+                | TerminalEvent::CancelSwapMode
                 | TerminalEvent::HostSessionChanged
                 | TerminalEvent::SelectionCopied
                 | TerminalEvent::OpenMarkdownPath(_)
@@ -2323,6 +2331,12 @@ impl Pane {
             // it is the launcher, and that is what its header and its rail row
             // should say.
             .unwrap_or_else(|| "New pane".into())
+    }
+
+    /// Close the currently selected tab. Returns `true` if the pane is now empty.
+    pub fn close_selected_tab(&mut self, cx: &mut Context<Self>) -> bool {
+        self.close_tab_at(self.selected_idx, cx);
+        self.tabs.is_empty()
     }
 
     /// Get the currently selected terminal entity, if any. Returns `None`

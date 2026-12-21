@@ -299,7 +299,28 @@ pub(crate) enum PaneRefusal {
     EmptyPaneAlready,
 }
 
-impl PaneRefusal {}
+impl PaneRefusal {
+    /// What to tell a person, in the one form both the tooltip and the toast
+    /// use.
+    pub(crate) fn sentence(self) -> String {
+        match self {
+            Self::Ceiling => format!("{} panes is the limit", crate::layout::MAX_PANES),
+            Self::TooNarrow { would_be } => format!(
+                "No room - {would_be} panes would each be under {}px",
+                MIN_PANE_FOR_SPLIT as u32
+            ),
+            // "four" as a word, which is the design's own sentence, and it can
+            // stay a word: a 2x2 has four cells by construction, so this is not
+            // a number that could drift out of step with a constant.
+            Self::TooNarrowGridFits { would_be, stacked } => {
+                let arrangement = if stacked { "stacked" } else { "side by side" };
+                format!("No room for {would_be} {arrangement} - Grid fits four")
+            }
+            Self::NoPanes => "No panes here yet - open one from the area below".to_string(),
+            Self::EmptyPaneAlready => "An empty pane is already open".to_string(),
+        }
+    }
+}
 
 /// Rung 3's condition, with no tree and no window to read - so the arithmetic
 /// can be checked without an app.
@@ -346,6 +367,16 @@ pub(crate) fn refuse_another_pane(long_axis_px: f32, panes: usize) -> Option<Pan
 /// width**, `(w - DIVIDER_PX) / 2`. So where a second pane does not fit, this
 /// answers no as well, and the suggestion can never be offered in place of a
 /// refusal it would not solve.
+/// What to say when a 2x2 will not fit.
+///
+/// One home, for the same reason `PaneRefusal::sentence` is one: the dimmed
+/// `Grid` segment's tooltip and the action's toast are two ways of meeting the
+/// same wall, and a person who met one after the other must not be told two
+/// different things about it. It is not a `PaneRefusal` variant because those
+/// answer "can another pane be added"; this answers "can this form be chosen",
+/// which is a different question with a different control.
+pub(crate) const GRID_REFUSAL: &str = "No room for a grid - four cells would each be under 320px";
+
 pub(crate) fn grid_fits(area: (f32, f32)) -> bool {
     let (w, h) = area;
     if !w.is_finite() || !h.is_finite() {
@@ -366,13 +397,12 @@ impl SplitlaneApp {
     /// in a project you are not looking at went by in silence while the app sat
     /// in front of you, because the app was in front of you.
     ///
-    /// Two conditions, both necessary. The window is the OS's answer and
-    /// covers "you are in a browser". And the surface's terminal is drawn in
-    /// one of the Overview's columns, showing its terminal rather than a diff
-    /// or a file. A pane of the active project used to count, but nothing
-    /// draws panes any more: counting them kept every session of that
-    /// project quiet - no notification, no unseen mark - while it was out of
-    /// sight.
+    /// Three conditions, all necessary. The window is the OS's answer and
+    /// covers "you are in a browser". The **active** container is ours: a
+    /// surface in another project is not on screen however many panes it has.
+    /// And the pane's **active tab** rather than any tab, which is the same
+    /// rule `pane_kind` and `FocusedSurface` already use - a pane shows one
+    /// surface at a time.
     ///
     /// An **unresolved** surface (`None`) counts as unseen. That is the safe
     /// direction and it is a choice: the case is a hook frame whose pid never
@@ -386,9 +416,17 @@ impl SplitlaneApp {
         if !crate::agents::notifications::window_active() {
             return false;
         }
-        self.terminals_on_screen(cx)
-            .iter()
-            .any(|view| view.entity_id().as_u64() == surface_id)
+        self.active_workspace()
+            .and_then(|container| container.root.as_ref())
+            .is_some_and(|root| {
+                root.collect_leaves().iter().any(|pane| {
+                    let pane = pane.read(cx);
+                    pane.tabs
+                        .get(pane.selected_idx)
+                        .and_then(TabContent::as_terminal)
+                        .is_some_and(|view| view.entity_id().as_u64() == surface_id)
+                })
+            })
     }
 
     /// What to **call** the surface a notification is about - the same string
@@ -428,7 +466,7 @@ impl SplitlaneApp {
                     .clone();
                 // The rail's own name for this session when there is a record,
                 // and the tab's label when there is not - the order
-                // `attention_queue` already uses, so the chip's list and the
+                // `attention_queue` already uses, so the popover and the
                 // notification cannot call one surface two things.
                 let name = TabContent::as_terminal(&tab)
                     .and_then(|view| view.read(cx).agent_thread_id)
@@ -447,10 +485,14 @@ impl SplitlaneApp {
     /// two doors and one answer.
     pub(crate) fn thread_is_seen(&self, thread_id: u64, cx: &App) -> bool {
         crate::agents::notifications::window_active()
-            && self
-                .terminals_on_screen(cx)
-                .iter()
-                .any(|view| view.read(cx).agent_thread_id == Some(thread_id))
+            && self.agent_surface_in_slot(self.active_idx, thread_id, cx)
+    }
+
+    /// Whether the toolbar's `Grid` segment can be pressed, against the window
+    /// as it is right now. Dimmed in place when not: a control gated
+    /// by a continuous quantity does not appear and disappear as it changes.
+    pub(crate) fn grid_fits_now(&self) -> bool {
+        grid_fits(self.panes_area.get())
     }
 
     /// Rung 3's question, asked against the window as it is right now.
@@ -1294,6 +1336,69 @@ mod tests {
         assert!(!super::grid_fits((two_up, f32::INFINITY)));
     }
 
+    /// The three sentences are three different claims, and the middle one is
+    /// the only one that names a way out.
+    #[test]
+    fn the_refusals_read_as_three_different_things() {
+        assert_eq!(
+            PaneRefusal::Ceiling.sentence(),
+            format!("{} panes is the limit", crate::layout::MAX_PANES)
+        );
+        assert_eq!(
+            PaneRefusal::TooNarrow { would_be: 3 }.sentence(),
+            "No room - 3 panes would each be under 320px"
+        );
+        assert_eq!(
+            PaneRefusal::TooNarrowGridFits {
+                would_be: 3,
+                stacked: false
+            }
+            .sentence(),
+            "No room for 3 side by side - Grid fits four"
+        );
+        // The arrangement word follows the form the panes are actually in, so
+        // the sentence describes what was refused rather than assuming a row.
+        assert_eq!(
+            PaneRefusal::TooNarrowGridFits {
+                would_be: 3,
+                stacked: true
+            }
+            .sentence(),
+            "No room for 3 stacked - Grid fits four"
+        );
+        assert_eq!(
+            PaneRefusal::EmptyPaneAlready.sentence(),
+            "An empty pane is already open"
+        );
+    }
+
+    /// The empty-pane rule, as a property of the sentences rather than of one of
+    /// them: **a refusal names what is already on screen before it names a
+    /// ceiling**, so the one refusal about a pane that exists may not read like
+    /// the four that are about a limit. None of the others mentions a pane the
+    /// reader can point at, and this one names nothing else.
+    #[test]
+    fn the_refusal_about_a_pane_that_exists_states_no_limit() {
+        let sentence = PaneRefusal::EmptyPaneAlready.sentence();
+        assert!(
+            !sentence.contains("limit") && !sentence.chars().any(|c| c.is_ascii_digit()),
+            "it points at the screen, it does not do arithmetic: {sentence}"
+        );
+    }
+
+    /// The sentence names a number, and a number a person cannot check against
+    /// the rule is worse than no number - so the rule's own value has to be in
+    /// it. Written as a literal because it is a sentence, checked here because
+    /// a literal is exactly what drifts.
+    #[test]
+    fn the_grid_refusal_names_the_number_the_rule_uses() {
+        assert!(
+            super::GRID_REFUSAL.contains(&format!("{}px", MIN_PANE_FOR_SPLIT as u32)),
+            "the grid refusal must name {MIN_PANE_FOR_SPLIT}px: {}",
+            super::GRID_REFUSAL
+        );
+    }
+
     #[test]
     fn the_drag_floor_and_the_split_floor_are_different_numbers() {
         // 300 clamps a divider drag, 320 decides whether to add a pane. A
@@ -1329,6 +1434,12 @@ mod tests {
                 "at {width}px"
             );
         }
+        let sentence = PaneRefusal::NoPanes.sentence();
+        assert!(!sentence.contains("320"), "{sentence}");
+        assert!(
+            !sentence.contains(&crate::layout::MAX_PANES.to_string()),
+            "{sentence}"
+        );
     }
 
     /// Every width sentence names at least two panes, so none of them can come
@@ -1343,6 +1454,23 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The number in the sentence is the count there **would have been**, so a
+    /// person can check it against the panes on screen.
+    #[test]
+    fn the_width_sentence_names_the_count_it_refused() {
+        let sentence = PaneRefusal::TooNarrow { would_be: 3 }.sentence();
+        assert!(sentence.contains('3'), "{sentence}");
+        assert!(
+            sentence.contains(&format!("{}px", MIN_PANE_FOR_SPLIT as u32)),
+            "{sentence}"
+        );
+        assert!(
+            PaneRefusal::Ceiling
+                .sentence()
+                .contains(&crate::layout::MAX_PANES.to_string())
+        );
     }
 
     /// An unlaid-out frame refuses rather than guessing, and it refuses on

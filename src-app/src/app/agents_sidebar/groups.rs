@@ -497,13 +497,8 @@ impl SplitlaneApp {
     }
 
     /// The private group project `ws_idx` is in, if it is in one.
-    ///
-    /// None, whatever the session file says: groups are no longer shown or
-    /// managed anywhere, so `Keep names private` could not be seen or turned
-    /// off, and notifications from a group someone once marked kept hiding
-    /// names with nothing to say why.
-    pub(crate) fn private_group_of(&self, _ws_idx: usize) -> Option<&ProjectGroup> {
-        None
+    pub(crate) fn private_group_of(&self, ws_idx: usize) -> Option<&ProjectGroup> {
+        self.group_of_project(ws_idx).filter(|group| group.private)
     }
 
     /// Who a notification about container `ws_id` names: `name`, unless the
@@ -816,11 +811,24 @@ impl SplitlaneApp {
             ))
             .key_context("RailGroup")
             .when(holds_focus, |row| row.track_focus(&self.rail_group_focus))
+            .on_action(
+                cx.listener(move |this, _: &crate::CollapseRailGroup, _w, cx| {
+                    this.set_group_collapsed(group_id, true, cx);
+                }),
+            )
+            .on_action(
+                cx.listener(move |this, _: &crate::ExpandRailGroup, _w, cx| {
+                    this.set_group_collapsed(group_id, false, cx);
+                }),
+            )
+            .on_action(
+                cx.listener(move |this, _: &crate::RenameRailGroup, window, cx| {
+                    this.begin_group_rename(group_id, window, cx);
+                }),
+            )
             .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                 this.close_agents_menu(cx);
-                // The label takes the keyboard. Its `←` `→` `⏎` keys were
-                // removed when the Overview became the only mode; the focus
-                // still marks which label was clicked last.
+                // The label takes the keyboard, so `←` `→` `⏎` act on it.
                 this.focused_rail_group = Some(group_id);
                 this.rail_group_focus.focus(window, cx);
                 let is_double = matches!(e, ClickEvent::Mouse(m) if m.down.click_count == 2);

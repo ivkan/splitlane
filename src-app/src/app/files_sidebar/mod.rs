@@ -65,15 +65,7 @@ impl SplitlaneApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // In the Overview the tree belongs to a session: the current column's.
-        let column = self
-            .overview
-            .as_ref()
-            .and_then(|state| state.panes.current());
-        match column {
-            Some(key) => self.overview_toggle_files(key, cx),
-            None => self.toggle_files_sidebar(cx),
-        }
+        self.toggle_files_sidebar(cx);
         if self.files_sidebar_open {
             self.files_focus.focus(window, cx);
         }
@@ -87,11 +79,6 @@ impl SplitlaneApp {
         let Some(root) = self.files_tree_root(cx) else {
             return;
         };
-        self.open_files_tree(root, cx);
-    }
-
-    /// Open the tree on `root`.
-    pub(crate) fn open_files_tree(&mut self, root: PathBuf, cx: &mut Context<Self>) {
         // Restore this directory's expansion (held on the Workspace,
         // so it survives a previous close within the session and a restart).
         let persisted = self.persisted_files_expansion(&root);
@@ -124,9 +111,6 @@ impl SplitlaneApp {
         self.files_event_rx = None;
         // Close any open row context menu so it can't outlive the tree.
         self.files_menu_open = None;
-        if let Some(state) = self.overview.as_mut() {
-            state.files = None;
-        }
         self.set_files_sidebar_open(false, cx);
     }
 
@@ -255,11 +239,6 @@ impl SplitlaneApp {
     }
 
     pub(crate) fn files_tree_root(&self, cx: &gpui::App) -> Option<PathBuf> {
-        // A tree in an Overview column stays on its session, whatever else
-        // the window switches to.
-        if self.overview_files_owner().is_some() {
-            return Some(self.files_tree.root.clone());
-        }
         let active_workspace = self.workspaces.get(self.active_idx);
         // The tree follows the focused pane's surface, not a selection: an
         // agent pane roots it on that session's cwd, a diff pane on the repo
@@ -355,10 +334,6 @@ impl SplitlaneApp {
         cx: &mut Context<Self>,
     ) {
         let _ = window;
-        if self.overview_files_owner().is_some() {
-            self.overview_open_file(path, cx);
-            return;
-        }
         if self.refuse_markdown_without_a_pane(cx) {
             return;
         }
@@ -392,57 +367,27 @@ impl SplitlaneApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let ui = crate::theme::ui_colors();
-        self.files_panel(cx)
+        div()
+            .id("files-sidebar")
+            .relative()
+            .flex()
+            .flex_col()
             .w(px(self.files_width))
+            .flex_shrink_0()
+            .h_full()
+            .track_focus(&self.files_focus)
+            .on_key_down(cx.listener(Self::handle_files_sidebar_key_down))
             // Match the app's other navigation rails: optional native material
             // on Windows, platform default on macOS, and a light/dark tint on Linux.
             .bg(crate::app::constants::cockpit_chrome_background(
                 ui.chrome_for(window.is_window_active()),
                 self.cached_config.cockpit_chrome_material_enabled(),
             ))
-            .child(self.files_sidebar_header(ui, None, cx))
+            .child(self.files_sidebar_header(ui, cx))
             .child(self.files_sidebar_body(ui, cx))
             .children(self.files_sidebar_footer(ui, cx))
             .child(self.render_files_resize_handle(cx))
             .into_any_element()
-    }
-
-    /// The tree inside an Overview column, left of the session's terminal.
-    ///
-    /// No footer: its counts and Review button are the project's, and the
-    /// column's own header already offers the review. No resize edge either:
-    /// the column is what the user sizes.
-    pub(crate) fn render_files_in_column(&self, cx: &mut Context<Self>) -> AnyElement {
-        let ui = crate::theme::ui_colors();
-        // Where the session works, worktree and all, with the home prefix
-        // nobody reads taken off.
-        let root = &self.files_tree.root;
-        let root = match dirs::home_dir().and_then(|home| root.strip_prefix(home).ok()) {
-            Some(rest) => Path::new("~").join(rest).display().to_string(),
-            None => root.display().to_string(),
-        };
-        self.files_panel(cx)
-            .w(crate::ui_tokens::overview::FILES_W)
-            .flex_shrink(1.)
-            .min_w(crate::ui_tokens::overview::FILES_MIN)
-            .bg(ui.surface)
-            .border_r_1()
-            .border_color(ui.divider)
-            .child(self.files_sidebar_header(ui, Some(root.into()), cx))
-            .child(self.files_sidebar_body(ui, cx))
-            .into_any_element()
-    }
-
-    fn files_panel(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
-        div()
-            .id("files-sidebar")
-            .relative()
-            .flex()
-            .flex_col()
-            .flex_shrink_0()
-            .h_full()
-            .track_focus(&self.files_focus)
-            .on_key_down(cx.listener(Self::handle_files_sidebar_key_down))
     }
 }
 

@@ -128,7 +128,7 @@ Scripting commands (each takes --help):
   key              Send a named keystroke
   interrupt        Stop a session's turn
   park             Take a session out of its pane (yours, or any when asked)
-  show             Start a session you opened and give it a pane
+  show             Give a session you opened a pane
   close            Close a session you opened
   focus            Give a pane the keyboard focus
   new              Create a workspace
@@ -336,10 +336,9 @@ enum Commands {
         /// as it is.
         #[arg(long, conflicts_with = "pane")]
         parked: bool,
-        /// Ask for a pane. Kept for scripts that pass it: the Overview shows
-        /// every session in its queue and nothing draws panes, so a session
-        /// with no pane to take opens in the rail as it does without the
-        /// flag, rather than being refused.
+        /// Require a pane, and refuse (exit 8) when none is empty and another
+        /// would not fit. Without either flag the session takes a pane when
+        /// there is one and the rail when there is not.
         #[arg(long)]
         pane: bool,
         /// Emit `{surface_id, thread_id, agent, tier, session_id, runs_ended,
@@ -367,15 +366,13 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
-    /// Put a session that is in no pane into one, starting it if it is not
-    /// running.
+    /// Put a session that is in no pane into one.
     ///
     /// For a session the caller opened with `add`. It takes an empty pane, or
     /// a new one where one fits. With neither, it takes the place of another
     /// session the caller opened - the one that has gone longest without
     /// focus - and never the caller's own pane or a pane showing anything
-    /// else. With none to give up it stays in the rail: the Overview shows
-    /// every session in its queue, and nothing draws panes.
+    /// else; if there is none to give up, it is refused (exit 8).
     Show {
         /// Target: surface id, name, `cmdline:<substr>`, or `cwd:<path>`.
         target: String,

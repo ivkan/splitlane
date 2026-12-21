@@ -219,6 +219,96 @@ impl SplitlaneApp {
         true
     }
 
+    /// Show a parked agent surface in `pane` - the drop onto an existing slot.
+    ///
+    /// The design calls this "swaps that pane's session", which in this app is
+    /// literal: a pane there shows exactly one session. A `Pane` here holds a
+    /// tab strip, so the surface is added to it and raised. Nothing in the slot
+    /// is closed, because closing a live shell to make room for a drop is a
+    /// destruction nobody asked for - and the slot header's `\u{d7}` is right
+    /// there for anyone who did.
+    /// Name a pane by its **position**, for a menu that has already named it by
+    /// its contents.
+    ///
+    /// Positions and not numbers, because **panes are not numbered anywhere a
+    /// person can see**: a menu that says "pane 2" asks the reader
+    /// for a count the interface never showed them - guessable at two, wrong at
+    /// four. With two panes the position is a side, which is what the eye
+    /// already has; in a flat row or column past two there is no side, so an
+    /// ordinal is the least bad answer and the contents carry the
+    /// identification.
+    ///
+    /// **A grid cell has a name and gets it**. This is what
+    /// "reorder the grid" comes to, and it is why there is no drag: in a 2x2
+    /// the position is *chosen*, so the destination has to be nameable - and
+    /// `3rd` names an index rather than a place the eye can find. Two words
+    /// each, in the menu that already exists. The order is the grid's own
+    /// reading order, top-left across then down, which `collect_leaves` states
+    /// and a test pins.
+    pub(crate) fn pane_slot_label(
+        index: usize,
+        count: usize,
+        form: Option<crate::layout::PaneForm>,
+    ) -> &'static str {
+        if form == Some(crate::layout::PaneForm::Grid) {
+            return ["top left", "top right", "bottom left", "bottom right"]
+                .get(index)
+                .copied()
+                .unwrap_or("");
+        }
+        if count == 2 {
+            let stacked = form == Some(crate::layout::PaneForm::Column);
+            return match (index, stacked) {
+                (0, true) => "top",
+                (_, true) => "bottom",
+                (0, false) => "left",
+                _ => "right",
+            };
+        }
+        ["1st", "2nd", "3rd", "4th"]
+            .get(index)
+            .copied()
+            .unwrap_or("")
+    }
+
+    /// Append a pane and show `target`'s surface in it - the menu path for a
+    /// drag onto the drop strip.
+    ///
+    /// Only offered when [`Self::room_for_another_pane_now`] says yes, which is
+    /// the 320px floor and not a count, so this cannot produce a pane too
+    /// narrow to read its own header.
+    pub(crate) fn show_surface_in_new_pane(
+        &mut self,
+        target: crate::project::AgentsTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let crate::project::AgentsTarget::Thread { ws_idx, .. } = target else {
+            return false;
+        };
+        // A surface already in a slot has a pane of its own, and this path does
+        // not take it out of that one - so appending would put the session in
+        // two panes. The menu does not offer it in that case; refusing here
+        // means the invariant does not depend on the menu getting it right.
+        if let Some(thread_id) = self.thread_for_target(target).map(|thread| thread.id)
+            && self.agent_surface_in_slot(ws_idx, thread_id, cx)
+        {
+            return false;
+        }
+        let Some(view) = self.mount_agents_terminal_for_target(target, cx) else {
+            return false;
+        };
+        let Some(pane) = self.append_pane_with(ws_idx, crate::pane::TabContent::Terminal(view), cx)
+        else {
+            return false;
+        };
+        self.active_idx = ws_idx;
+        pane.read(cx).focus_handle(cx).focus(window, cx);
+        self.save_session(cx);
+        cx.notify();
+        true
+    }
+
     /// Give every terminal living in a pane a record of its own, so the rail
     /// has one kind of surface row instead of two.
     ///
@@ -493,6 +583,8 @@ impl SplitlaneApp {
 #[cfg(test)]
 mod tests {
     use super::{SourceAfterMove, plan_move};
+    use crate::SplitlaneApp;
+    use crate::layout::PaneForm;
 
     /// Moving one child out of a children pane takes that tab and nothing
     /// else: the group keeps the rest and takes nothing back.
@@ -519,5 +611,42 @@ mod tests {
         assert!(!plan.join_as_tab);
         assert_eq!(plan.source, SourceAfterMove::ClearAndSwap);
         assert_eq!(plan_move(false, None).source, SourceAfterMove::Untouched);
+    }
+
+    /// A grid cell has a name, and it is the whole of what "reorder
+    /// the grid" comes to. The order is the grid's own reading order, which
+    /// `collect_leaves` states and `reading_order_is_top_left_across_then_down`
+    /// pins - so the label and the pane it names cannot drift apart.
+    #[test]
+    fn a_grid_cell_is_named_by_where_it_is() {
+        let names: Vec<&str> = (0..4)
+            .map(|idx| SplitlaneApp::pane_slot_label(idx, 4, Some(PaneForm::Grid)))
+            .collect();
+        assert_eq!(
+            names,
+            ["top left", "top right", "bottom left", "bottom right"]
+        );
+    }
+
+    /// And nothing else changed: two panes are still a side, and a flat row or
+    /// column of three or four is still an ordinal, because past two in one
+    /// direction there is no side to name.
+    #[test]
+    fn the_flat_forms_keep_the_answers_they_had() {
+        assert_eq!(
+            SplitlaneApp::pane_slot_label(0, 2, Some(PaneForm::Row)),
+            "left"
+        );
+        assert_eq!(
+            SplitlaneApp::pane_slot_label(1, 2, Some(PaneForm::Column)),
+            "bottom"
+        );
+        assert_eq!(
+            SplitlaneApp::pane_slot_label(2, 3, Some(PaneForm::Row)),
+            "3rd"
+        );
+        // A single pane has no arrangement, and `root_form` answers `None`
+        // there; the label has to survive that rather than assume a form.
+        assert_eq!(SplitlaneApp::pane_slot_label(0, 1, None), "1st");
     }
 }

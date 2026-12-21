@@ -98,13 +98,10 @@ fn census_now(roots: CensusRoots) -> Census {
 }
 
 /// A command running in a plain shell, as the rail shows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ShellCommand {
     /// How long the longest-running one has run, when its start is known.
     pub(crate) secs: Option<u64>,
-    /// The longest-running one, short: `cargo build`, `pnpm dev`. The
-    /// Overview's row says it; the rail has no room for it.
-    pub(crate) command: String,
 }
 
 /// Whether a shell is running a command now, read from its last census.
@@ -123,22 +120,16 @@ pub(crate) fn shell_command(
     if !fresh {
         return None;
     }
-    let live: Vec<&RunningCommand> = commands
+    let mut live = commands
         .iter()
         .filter(|command| !command.stopped && command.agent.is_none())
-        .collect();
-    // The oldest names the shell: a command started under it, such as the
-    // compiler a build script runs, comes and goes.
-    let oldest = live
-        .iter()
-        .min_by_key(|command| command.started_unix.unwrap_or(i64::MAX))?;
+        .peekable();
+    live.peek()?;
     Some(ShellCommand {
         secs: live
-            .iter()
             .filter_map(|command| command.started_unix)
             .min()
             .and_then(|started| u64::try_from(now - started).ok()),
-        command: crate::running_commands::short_command(&oldest.command),
     })
 }
 
@@ -338,10 +329,7 @@ mod tests {
         let running = [command(Some(now - 300)), command(Some(now - 30))];
         assert_eq!(
             shell_command(&running, Some(now - 2), now),
-            Some(ShellCommand {
-                secs: Some(300),
-                command: "cargo build".to_string()
-            }),
+            Some(ShellCommand { secs: Some(300) }),
             "the time is the longest-running one's"
         );
         assert_eq!(shell_command(&running, Some(now - 60), now), None, "stale");
@@ -349,27 +337,9 @@ mod tests {
         assert_eq!(shell_command(&[], Some(now), now), None, "at its prompt");
         assert_eq!(
             shell_command(&[command(None)], Some(now), now),
-            Some(ShellCommand {
-                secs: None,
-                command: "cargo build".to_string()
-            }),
+            Some(ShellCommand { secs: None }),
             "running, with no start to count from"
         );
-    }
-
-    #[test]
-    fn the_oldest_command_names_the_shell() {
-        let now = 1_000;
-        let child = RunningCommand {
-            command: "/usr/bin/rustc --crate-name app".to_string(),
-            ..command(Some(now - 5))
-        };
-        let script = RunningCommand {
-            command: "./scripts/release.sh v1".to_string(),
-            ..command(Some(now - 300))
-        };
-        let found = shell_command(&[child, script], Some(now), now);
-        assert_eq!(found.map(|c| c.command).as_deref(), Some("release.sh v1"));
     }
 
     #[test]

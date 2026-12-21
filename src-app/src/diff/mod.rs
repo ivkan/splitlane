@@ -28,7 +28,7 @@ mod view;
 mod worddiff;
 
 // Only the host view + its seed type are consumed outside this module
-// (`pane::TabContent::Diff`). The
+// (`pane::TabContent::Diff`, `event_handlers::open_multi_diff_for_repo`). The
 // engine / git / rows types stay crate-internal, reached via `super::` paths.
 // The read-only file surface colours its lines with the diff's own engine, so
 // one file gets the same colours in both places and neither owns a second

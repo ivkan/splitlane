@@ -13,7 +13,7 @@
 //! Orientation control's job, which is a different question and has its own
 //! button.
 
-use gpui::Entity;
+use gpui::{App, Entity, Window};
 
 use crate::pane::Pane;
 
@@ -72,6 +72,22 @@ impl LayoutTree {
                 true
             }
         }
+    }
+
+    /// Split the focused pane. See [`LayoutTree::insert_flat`] for the shape
+    /// rules; `false` means nothing was inserted (no focused pane here, or the
+    /// container is already full).
+    pub fn split_at_focused(
+        &mut self,
+        direction: SplitDirection,
+        new_pane: Entity<Pane>,
+        window: &Window,
+        cx: &App,
+    ) -> bool {
+        let Some(focused) = self.focused_pane(window, cx) else {
+            return false;
+        };
+        self.insert_flat(Some(&focused), direction, new_pane)
     }
 
     /// Split beside the first (leftmost/topmost) leaf. Used by the IPC handler
