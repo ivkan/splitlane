@@ -6,6 +6,33 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-21
+
+This release returns Splitlane to the project workspace of 0.4.0. The
+Overview, added in 0.5.0 and the only mode since 0.6.0, is gone: in daily
+use one queue of every session did not replace a project's panes, and
+keeping parts of both worked worse than either.
+
+### Added
+
+- **The pane header says how long a session has been in its state,**
+  idle or working, and an idle date survives a restart.
+
+### Changed
+
+- **Projects open on their panes again.** Splits, tabs, zoom, the layout
+  actions and their default chords, the project toolbar, project groups and
+  the Activity view are back as they were in 0.4.0.
+- **A session file written by 0.5 or 0.6 loads as it is.** Projects keep the
+  panes they had before the Overview; the Overview's own state is ignored.
+  `General`, if 0.6 made it, stays as an ordinary project you can close.
+
+### Removed
+
+- **The Overview,** with everything built on it: the queue of sessions
+  across projects, answering a waiting session from its row, sessions side
+  by side in columns, the new-session card and `Finished` / `Idle` sorting.
+
 ## [0.6.4] - 2026-12-18
 
 ### Changed
