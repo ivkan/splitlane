@@ -95,18 +95,26 @@ and last, under a quieter heading, the sessions that are running, with their
 project and how long the current turn has run. Choosing a row takes you to
 that session and closes the list.
 
-**Active only**, in the rail's `PROJECTS` row, hides the sessions nothing is happening in. It keeps the sessions
+The rail's `PROJECTS` row chooses which sessions the rail shows: **All**,
+**Recent** or **Active**.
+
+**Active** hides the sessions nothing is happening in. It keeps the sessions
 that are running, waiting, failed, finished and unread, or idle with a shell
 still running, any shell with a command running in it (its row shows how
 long the command has run), the projects that hold them, and the project you
-are in. A
-session that has just gone idle stays until you move away from it. The line
-at the foot of the rail - `14 hidden in 6 projects · Show all` - says what
-is hidden and turns the filter off. Splitlane remembers the filter between
-launches. `⌥A` (`Alt+A` on Linux and Windows) toggles it too, but only while
-neither a terminal nor a text field has the keyboard - in a terminal that key
-types `å` or reaches the shell as Meta-A. The command palette has it as
-**Show active sessions only**.
+are in. A session that has just gone idle stays until you move away from it.
+
+**Recent** keeps all of those and the sessions you worked with in the last
+12 hours: a turn ended in it, or you stayed in it for at least ten seconds. A
+session you only clicked through does not count. Restarting Splitlane does not
+change what is recent.
+
+The line at the foot of the rail - `14 hidden in 6 projects · Show all` -
+says what is hidden and turns the filter off. Splitlane remembers the filter between
+launches. `⌥A` (`Alt+A` on Linux and Windows) toggles **Active** too,
+but only while neither a terminal nor a text field has the keyboard - in a terminal that key
+types `å` or reaches the shell as Meta-A. The command palette has both
+filters, as **Show active sessions only** and **Show recent sessions only**.
 
 **Running** (`⌥⌘P`, `Ctrl+Alt+P` on Linux and Windows, also **Window >
 Running…** on macOS and **Running sessions and commands** in the palette)

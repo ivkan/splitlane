@@ -511,7 +511,7 @@ pub(super) const DEFAULTS: &[DefaultBinding] = &[
         action_name: "open_attention_queue",
         context: Some("Terminal"),
     },
-    // The rail's `Active only` filter, `\u{2325}A` per the design - but never
+    // The rail's `Active` filter, `\u{2325}A` per the design - but never
     // while a terminal or a text field has the keyboard. Option+A types `\u{e5}`
     // on a Mac layout and is Meta-A to anyone using Option as Meta, so a
     // global binding would take a key the terminal needs. Outside those it

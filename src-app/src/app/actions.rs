@@ -178,9 +178,12 @@ actions!(
         ToggleFilesSidebar,
         OpenAttentionQueue,
         OpenLaunchPad,
-        // The rail's `Active only` filter: hides the sessions nothing is
+        // The rail's `Active` filter: hides the sessions nothing is
         // happening in, and the projects left with none.
         ToggleActiveOnly,
+        // The rail's `Recent` filter: the same, but keeps the sessions
+        // worked with in the last hours too.
+        ToggleRecentOnly,
         // The Running sheet: every agent session, command and held session
         // at work, to look over and close.
         OpenRunning,

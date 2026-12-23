@@ -18,7 +18,6 @@
 //! [`Self::render_agents_sidebar`] -- no consumer touches the row
 //! widgets directly.
 
-mod active_only;
 mod affordances;
 mod context_menus;
 mod create;
@@ -28,6 +27,7 @@ pub(crate) mod limits_footer;
 // rows with the same matcher so both search fields behave identically.
 pub(crate) mod filter;
 mod header;
+mod rail_filter;
 mod session_tooltip;
 mod state;
 
@@ -35,6 +35,7 @@ pub(crate) use context_menus::render_open_agents_menu;
 pub(crate) use limits_footer::{
     ClaudeLimits, LIMITS_FIRST_READ_DELAY, LIMITS_TICK_CHECK, LimitsRefresh, clock_hhmm,
 };
+pub(crate) use rail_filter::{RailFilter, SessionVisit};
 pub(crate) use state::{AgentsContextMenu, AgentsDeleteTarget, AgentsRenameTarget, MenuOrigin};
 
 use gpui::{
@@ -160,11 +161,11 @@ impl SplitlaneApp {
         // The one section label, fixed above the scroll area with its own
         // create button: `+` at the root of the rail has exactly one answer,
         // and it is a container.
-        let active_only_toggle = self.render_active_only_toggle(ui, cx);
+        let filter_choices = self.render_rail_filter(ui, cx);
         sidebar = sidebar.child(section_eyebrow(
             "PROJECTS",
             Some(SharedString::from("rail-add-project")),
-            Some(active_only_toggle),
+            Some(filter_choices),
             ui,
             cx,
         ));
@@ -191,7 +192,7 @@ impl SplitlaneApp {
             renaming,
             rename_input,
             ui,
-            active_only: self.active_only_view(focus),
+            filter: self.rail_filter_view(focus),
         };
 
         if self.workspaces.is_empty() {
@@ -209,7 +210,7 @@ impl SplitlaneApp {
         let mut display_order = self.sidebar_order_cache.borrow().order.clone();
         // The filter takes whole projects out before the sections are cut, so
         // a group left with nothing in it is not drawn either.
-        if let Some(view) = &shared.active_only {
+        if let Some(view) = &shared.filter {
             display_order.retain(|ws_idx| view.projects.contains(ws_idx));
         }
         // Projects without a group first, under `PROJECTS`, then each group.
@@ -250,7 +251,7 @@ impl SplitlaneApp {
             .child(list);
         sidebar = sidebar.child(self.sidebar_list_wrapper(list, cx));
         if let Some(line) = shared
-            .active_only
+            .filter
             .as_ref()
             .and_then(|view| self.render_hidden_line(view, ui, cx))
         {
@@ -423,7 +424,7 @@ impl SplitlaneApp {
         // buttons that start a session are drawn only for the project in
         // focus: elsewhere they are not sessions at work, and in the project
         // in focus they are what is on screen.
-        let full_project = shared.active_only.is_none() || ws_idx == self.active_idx;
+        let full_project = shared.filter.is_none() || ws_idx == self.active_idx;
 
         // Views: the container's diff, when it is open.
         if full_project {
@@ -453,7 +454,7 @@ impl SplitlaneApp {
 
         // An empty project says so - but not one the filter emptied, where
         // the line at the rail's foot already says what was hidden.
-        if rows_in_project == 0 && shared.active_only.is_none() {
+        if rows_in_project == 0 && shared.filter.is_none() {
             list = list.child(empty_project_hint(ui));
         }
 
@@ -2031,15 +2032,15 @@ struct RowSharedState {
     renaming: Option<AgentsRenameTarget>,
     rename_input: Option<gpui::Entity<crate::widgets::text_area::TextArea>>,
     ui: crate::theme::UiColors,
-    /// What the `Active only` filter keeps this frame, or `None` while it is
+    /// What the rail's filter keeps this frame, or `None` while it is
     /// off.
-    active_only: Option<active_only::ActiveOnlyView>,
+    filter: Option<rail_filter::RailFilterView>,
 }
 
 impl RowSharedState {
     /// Whether the session row `thread_id` is drawn this frame.
     fn keeps_row(&self, thread_id: u64) -> bool {
-        self.active_only
+        self.filter
             .as_ref()
             .is_none_or(|view| view.threads.contains(&thread_id))
     }
@@ -3103,7 +3104,7 @@ pub(crate) fn rail_session_order(threads: &[crate::project::Thread]) -> Vec<usiz
 }
 
 /// The shells the rail shows with a command running in them - a build, a
-/// server - in the rail's order: what its `Active only` filter keeps of the
+/// server - in the rail's order: what its `Active` filter keeps of the
 /// shells beside the sessions [`rail_session_order`] lists.
 pub(crate) fn rail_command_shells(threads: &[crate::project::Thread], now: i64) -> Vec<usize> {
     surface_row_order(threads)

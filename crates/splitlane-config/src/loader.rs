@@ -1459,6 +1459,7 @@ mod tests {
                 host_session: None,
                 transcript_cwd: None,
                 idle_since: None,
+                worked_at: None,
             }),
         }
     }
@@ -1554,6 +1555,7 @@ mod tests {
             rail_width: None,
             files_width: None,
             rail_active_only: false,
+            rail_filter: None,
             groups: Vec::new(),
         }
     }

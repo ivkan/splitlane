@@ -555,6 +555,12 @@ pub(super) const ACTIONS: &[ActionMeta] = &[
         description: "Show active sessions only",
     },
     ActionMeta {
+        name: "toggle_recent_only",
+        factory: || Box::new(crate::ToggleRecentOnly),
+        context: OUTSIDE_TEXT_ENTRY,
+        description: "Show recent sessions only",
+    },
+    ActionMeta {
         name: "open_running",
         factory: || Box::new(crate::OpenRunning),
         context: "",

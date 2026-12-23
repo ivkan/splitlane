@@ -6,6 +6,15 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **The rail can show the sessions you worked with recently.** The `PROJECTS`
+  row now offers `All`, `Recent` and `Active` in place of the `Active only`
+  switch. `Recent` keeps everything `Active` does and the sessions you worked
+  with in the last 12 hours: a turn ended in it, or you stayed in it for ten
+  seconds. `Active` is the former `Active only`, and a rail that had it on
+  still does. `toggle_recent_only` can be given a chord.
+
 ## [0.7.0] - 2026-12-21
 
 This release returns Splitlane to the project workspace of 0.4.0. The

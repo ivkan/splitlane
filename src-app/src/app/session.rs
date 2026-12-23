@@ -171,6 +171,12 @@ impl SplitlaneApp {
                         );
                         if let Some(agent) = surface.agent.as_mut() {
                             agent.host_session = self.surface_host_session(ws, thread, cx);
+                            if self
+                                .session_visit
+                                .counts_for(thread.id, std::time::Instant::now())
+                            {
+                                agent.worked_at = Some(crate::project::now_unix_secs());
+                            }
                         }
                         surface
                     })
@@ -230,7 +236,8 @@ impl SplitlaneApp {
             diff_scope: Some(self.diff_mode.diff_scope.as_persisted().to_string()),
             rail_width: Some(self.rail_width),
             files_width: Some(self.files_width),
-            rail_active_only: self.rail_active_only,
+            rail_active_only: self.rail_filter == crate::app::agents_sidebar::RailFilter::Active,
+            rail_filter: self.rail_filter.as_persisted(),
             groups: saved_groups,
             // The newest reading, so the next launch has something to subtract
             // from instead of spending its first half hour unable to project.
