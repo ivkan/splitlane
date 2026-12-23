@@ -206,6 +206,12 @@ pub enum ThreadStatus {
 }
 
 impl ThreadStatus {
+    /// Whether a turn is under way: the agent is at it, or has stopped in the
+    /// middle to ask. `Starting` is a launch, not a turn.
+    pub fn in_turn(self) -> bool {
+        matches!(self, Self::Thinking | Self::WaitingForInput)
+    }
+
     /// Derive the Agents sidebar state from the hook-backed agent lifecycle.
     ///
     /// The Agents rail intentionally stays compact: active states render as
@@ -353,6 +359,14 @@ pub struct Thread {
     /// [`Self::status_since_secs`]; see [`StatusMark`] for why it trails
     /// `status` instead of being written with it.
     pub status_mark: StatusMark,
+    /// When somebody last worked with this session, in Unix seconds: a turn
+    /// ended in it, or a person stayed in it. What the rail's `Recent` filter
+    /// reads.
+    ///
+    /// Not [`Self::status_mark`]: a restored window starts the agents in its
+    /// panes again, and that moves every one of them through `Starting`, so
+    /// their status is dated from the launch whether or not anybody worked.
+    pub last_worked_secs: i64,
     pub cwd: String,
     pub created_at: u64,
     pub model: Option<String>,
@@ -646,6 +660,7 @@ impl Thread {
             kind: ThreadKind::Agent,
             status: ThreadStatus::Idle,
             status_mark: StatusMark::now(ThreadStatus::Idle),
+            last_worked_secs: now_unix_secs(),
             cwd: cwd.into(),
             created_at: now_unix_millis(),
             model: None,
@@ -769,6 +784,7 @@ impl Thread {
             kind: ThreadKind::Terminal,
             status: ThreadStatus::Idle,
             status_mark: StatusMark::now(ThreadStatus::Idle),
+            last_worked_secs: now_unix_secs(),
             cwd: cwd.into(),
             created_at: now_unix_millis(),
             model: None,
@@ -868,6 +884,7 @@ pub fn thread_to_surface(t: &Thread, slot: Option<usize>) -> ProjectSurface {
             host_session: t.host_session.clone(),
             transcript_cwd: t.transcript_cwd.clone(),
             idle_since: t.idle_since_secs(),
+            worked_at: Some(t.worked_until_secs(now_unix_secs())),
         }),
     }
 }
@@ -989,6 +1006,16 @@ pub fn thread_from_surface(s: &ProjectSurface) -> Option<Thread> {
                     .filter(|since| (1..=now).contains(since))
                     .unwrap_or(now)
             },
+        },
+        // Same rules for the date as above. A file from before the field has
+        // the idle date, which is the end of the last turn.
+        last_worked_secs: {
+            let now = now_unix_secs();
+            payload
+                .worked_at
+                .or(payload.idle_since)
+                .filter(|at| (1..=now).contains(at))
+                .unwrap_or(now)
         },
         cwd: s.cwd.clone(),
         created_at: s.created_at,
@@ -1171,6 +1198,12 @@ impl Thread {
         {
             return false;
         }
+        // Leaving a turn, or a whole one missed between two looks.
+        if (self.status_mark.status.in_turn() && !self.status.in_turn())
+            || self.status_mark.runs_ended != self.rail.runs_ended
+        {
+            self.last_worked_secs = now_secs;
+        }
         self.status_mark = StatusMark {
             status: self.status,
             runs_ended: self.rail.runs_ended,
@@ -1186,6 +1219,23 @@ impl Thread {
         (self.status_mark.status == self.status
             && self.status_mark.runs_ended == self.rail.runs_ended)
             .then_some(self.status_mark.since_secs)
+    }
+
+    /// When the session was last worked with, counting a turn that has not
+    /// ended: up to `now_secs` while the agent is at it, and up to its question
+    /// while it waits. A question nobody answers for a week is not a week of
+    /// work.
+    fn worked_until_secs(&self, now_secs: i64) -> i64 {
+        match self.status {
+            ThreadStatus::Thinking => now_secs,
+            ThreadStatus::WaitingForInput => self
+                .status_since_secs()
+                .unwrap_or(now_secs)
+                .max(self.last_worked_secs),
+            ThreadStatus::Idle | ThreadStatus::Starting | ThreadStatus::Failed => {
+                self.last_worked_secs
+            }
+        }
     }
 
     /// When the thread went idle, if it is idle now and that has been
@@ -1229,6 +1279,59 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::thread;
+
+    /// A restored window launches the agents in its panes again. That is not
+    /// work, and must not make last month's session recent.
+    #[test]
+    fn a_launch_does_not_count_as_work_and_the_end_of_a_turn_does() {
+        let mut thread = Thread::new_terminal("agent", "/", None);
+        thread.last_worked_secs = 100;
+        for status in [ThreadStatus::Starting, ThreadStatus::Idle] {
+            thread.status = status;
+            thread.observe_status(200);
+        }
+        assert_eq!(thread.last_worked_secs, 100);
+
+        thread.status = ThreadStatus::Thinking;
+        thread.observe_status(300);
+        thread.status = ThreadStatus::WaitingForInput;
+        thread.observe_status(400);
+        assert_eq!(thread.last_worked_secs, 100, "the turn is still going");
+        thread.status = ThreadStatus::Idle;
+        thread.observe_status(500);
+        assert_eq!(thread.last_worked_secs, 500);
+
+        thread.rail.runs_ended += 1;
+        thread.observe_status(600);
+        assert_eq!(thread.last_worked_secs, 600, "a turn nobody saw begin");
+    }
+
+    #[test]
+    fn the_last_work_survives_a_restart() {
+        let mut thread = Thread::new_terminal("agent", "/", None);
+        thread.last_worked_secs = 1_700_000_000;
+        let mut surface = thread_to_surface(&thread, None);
+        let restored = thread_from_surface(&surface).unwrap();
+        assert_eq!(restored.last_worked_secs, 1_700_000_000);
+
+        // A file from before the field: the idle date stands in.
+        let agent = surface.agent.as_mut().unwrap();
+        agent.worked_at = None;
+        agent.idle_since = Some(1_600_000_000);
+        let restored = thread_from_surface(&surface).unwrap();
+        assert_eq!(restored.last_worked_secs, 1_600_000_000);
+
+        // Closed in the middle of a turn: worked with until then.
+        thread.status = ThreadStatus::Thinking;
+        let surface = thread_to_surface(&thread, None);
+        assert!(surface.agent.unwrap().worked_at.unwrap() > 1_700_000_000);
+
+        // Closed while it was asking: worked with until it asked, however
+        // many times the file is written after that.
+        thread.status = ThreadStatus::WaitingForInput;
+        thread.observe_status(1_700_000_500);
+        assert_eq!(thread.worked_until_secs(1_800_000_000), 1_700_000_500);
+    }
 
     #[test]
     fn thread_id_counter_is_monotonic() {
@@ -1458,6 +1561,7 @@ mod tests {
                 host_session: None,
                 transcript_cwd: None,
                 idle_since: None,
+                worked_at: None,
             }),
         }
     }
@@ -1496,6 +1600,7 @@ mod tests {
             rail_width: None,
             files_width: None,
             rail_active_only: false,
+            rail_filter: None,
             groups: Vec::new(),
         };
         assert_eq!(
@@ -1765,6 +1870,7 @@ mod tests {
             rail_width: None,
             files_width: None,
             rail_active_only: false,
+            rail_filter: None,
             groups: Vec::new(),
         };
         assert_eq!(max_persisted_id(&session), 9_000_000);

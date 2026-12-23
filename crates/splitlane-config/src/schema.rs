@@ -1696,8 +1696,14 @@ pub struct SessionState {
     pub files_width: Option<f32>,
     /// Whether the rail shows only the sessions something is happening in.
     /// Absent means off, which is how every session file before it reads.
+    /// Read only when [`Self::rail_filter`] is absent, and still written so
+    /// that an older build opens on the same rail.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rail_active_only: bool,
+    /// Which sessions the rail shows: `"recent"` or `"active"`. Absent means
+    /// all of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rail_filter: Option<String>,
     /// The newest plan-limits reading, kept so a relaunch has something to
     /// subtract the next one from.
     ///
@@ -2012,6 +2018,11 @@ pub struct AgentSurface {
     /// before the field existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub idle_since: Option<i64>,
+    /// When somebody last worked with the session, in Unix seconds: a turn
+    /// ended in it, or a person stayed in it. Absent in a file written before
+    /// the field existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worked_at: Option<i64>,
 }
 
 /// Which session opened another.
@@ -2290,6 +2301,7 @@ pub mod legacy_v1 {
                 host_session: None,
                 transcript_cwd: None,
                 idle_since: None,
+                worked_at: None,
             }),
         }
     }
@@ -2424,6 +2436,7 @@ pub mod legacy_v1 {
             limits_reading: None,
             files_width: None,
             rail_active_only: false,
+            rail_filter: None,
             groups: Vec::new(),
             diff_scope: v1.diff_scope,
         }

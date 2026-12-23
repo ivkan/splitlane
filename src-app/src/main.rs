@@ -1345,9 +1345,11 @@ struct SplitlaneApp {
     /// left edge and persisted with the session - which is why it is a field
     /// and not the constant it starts at, exactly as `rail_width` is.
     files_width: f32,
-    /// The rail's `Active only` filter. Saved in the session file, so it is
+    /// Which sessions the rail shows. Saved in the session file, so it is
     /// still on after a restart.
-    rail_active_only: bool,
+    rail_filter: crate::app::agents_sidebar::RailFilter,
+    /// The session a person is in now, timed for the rail's `Recent` filter.
+    session_visit: crate::app::agents_sidebar::SessionVisit,
     /// Live drag of that edge: the pointer x where the press landed and the
     /// width at that moment. `None` when no drag is in flight.
     files_resize_drag: Option<(f32, f32)>,
@@ -2087,6 +2089,10 @@ impl Render for SplitlaneApp {
             self.dragging_rail_surface = None;
         }
         self.track_pane_focus(window, cx);
+        // After every move of focus above, not before: moving it inside a
+        // frame does not ask for another one, so an earlier look would credit
+        // the session just left with the time spent in the next.
+        self.note_session_visit(window, cx);
         // And that every terminal in a pane has a record, so the rail draws
         // one kind of surface row. Idempotent, and the only reason it is here
         // rather than at each producer is that there are six of them.
@@ -2637,6 +2643,7 @@ impl Render for SplitlaneApp {
             .on_action(cx.listener(Self::handle_open_attention_queue))
             .on_action(cx.listener(Self::handle_open_launch_pad))
             .on_action(cx.listener(Self::handle_toggle_active_only))
+            .on_action(cx.listener(Self::handle_toggle_recent_only))
             .on_action(cx.listener(Self::handle_open_running_sheet))
             .on_action(cx.listener(Self::handle_open_branches))
             .on_action(cx.listener(Self::handle_open_phone_settings))
@@ -3366,6 +3373,10 @@ fn mount_splitlane_app(window: &mut Window, cx: &mut App) -> Entity<SplitlaneApp
             cx.observe_window_activation(window, |app: &mut SplitlaneApp, window, cx| {
                 let active = window.is_window_active();
                 crate::agents::notifications::set_window_active(active);
+                // Here as well as once a frame: a window that went behind
+                // another one may draw nothing until it is back, and the time
+                // away is not time spent in the session.
+                app.note_session_visit(window, cx);
                 if active {
                     // Coming back to the window is when the limits get looked at.
                     // The read is floored (and backs off on failure) inside

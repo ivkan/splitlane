@@ -1686,7 +1686,7 @@ session moving on**, while `running` clears only when the work ends, which would
 turn the popover from "what wants me, and what happened while I was out" into a
 dashboard held open. The rail is already the list of everything.
 
-## Running sessions in Activity, and the rail's `Active only`
+## Running sessions in Activity, and the rail's filter
 
 **The list once left running sessions out, and the reasons were sound for a
 few projects.** With four agents, "running" was usually all of them, and a
@@ -1749,12 +1749,12 @@ defence; only a week of use says whether it holds. If the list is kept open to
 watch `running`, the chip is being used as a dashboard and the question should
 come back.
 
-**`Active only` answers a different question from the running section.** The
+**The `Active` filter answers a different question from the running section.** The
 section says where to go; the filter is how to work in the rail all day. With
 it on, the rail keeps the sessions that are running (or starting), waiting,
 failed, finished and unread, or idle while still holding a shell - a background
 command the agent left alive, or an agent somebody started in a shell by hand
-(`active_only::keeps`). A plain shell stays while a command runs in it: the
+(`rail_filter::keeps`). A plain shell stays while a command runs in it: the
 filter answers "what is alive now", and a build that is running is alive;
 hiding it says nothing is working while something is. Its row has no colour -
 a neutral dot one step above idle, and the command's running time where the
@@ -1771,11 +1771,33 @@ session holding the keyboard is always kept, so a row does not vanish from
 under the pointer of the person reading it, and the rule needs no timer or
 memory: the next frame after focus moves elsewhere drops it.
 
+**`Recent` exists because the sessions somebody works with are mostly idle.**
+An agent finishes, its answer is read, the person goes to the next one, and
+`Active` drops the row although they will be back in ten minutes. `Recent` is
+`Active` and the sessions worked with in the last 12 hours. It is a setting of
+its own rather than a longer memory inside `Active`, which would no longer
+answer "what is alive now". It is a superset, so a session waiting for somebody
+is on screen under either.
+
+**The window rolls.** "Since launch" filters nothing in an app left open for
+weeks and empties the list on every update. "Today" cuts at midnight, in the
+middle of a late evening, and loses in the morning what somebody stopped at the
+night before.
+
+**Worked with means a turn ended in it, or a person stayed in it for ten
+seconds** (`Thread::last_worked_secs`, `SessionVisit`). Opening alone does not
+count, or every row clicked on the way to another would stay for half a day.
+Only a window in front counts as being in a session. The date is not
+`StatusMark`'s: a restored window launches its agents again, which moves them
+through `Starting` and dates their status from the launch, so after a restart
+every session in a pane would have been recent. Rows keep the rail's order
+rather than sorting by the date, for the reason the running section does.
+
 **A line under the list - `14 hidden in 6 projects · Show all` - is what keeps
 a short rail from reading as a broken one.** It counts hidden session rows and
 the projects something was hidden from, and is not drawn when nothing is
 hidden. The filter is a preference of the window, not a setting, so it is kept
-in the session file (`rail_active_only`) beside the rail's width rather than in
+in the session file (`rail_filter`) beside the rail's width rather than in
 `splitlane.json`. Its chord is `⌥A` on every platform, and it is
 **not** global: Option+A types `å` on a Mac layout and is Meta-A to anyone
 using Option as Meta, so a global binding would take a key the terminal needs.
