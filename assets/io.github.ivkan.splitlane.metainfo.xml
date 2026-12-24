@@ -63,6 +63,14 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.8.0" date="2026-12-24">
+      <description>
+        <p>The rail can show the sessions you worked with recently: All, Recent
+        and Active replace the Active only switch. Agent sessions can message
+        each other without asking you, which a setting turns off, and open
+        sessions at any depth, up to 24 at a time.</p>
+      </description>
+    </release>
     <release version="0.7.0" date="2026-12-21">
       <description>
         <p>Splitlane returns to the project workspace of 0.4.0: projects open
