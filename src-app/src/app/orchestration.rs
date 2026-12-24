@@ -1103,8 +1103,8 @@ pub(crate) enum Placement {
     EmptyPane,
     /// A pane added for it.
     NewPane,
-    /// Where its opener's children go (`targeting::place_child`): a tab of
-    /// the pane showing a sibling, or the pane that starts that group.
+    /// Where its opener's children go (`targeting::place_child`): an empty
+    /// pane, or a new one beside its siblings and their opener.
     Children,
     /// No pane: a row in the rail and a running process.
     Parked(ParkedBecause),
@@ -2043,7 +2043,6 @@ impl SplitlaneApp {
         };
         // As with opening: the keyboard stays where the person left it.
         let displaced = match spot {
-            // Raised: showing it is what was asked for.
             Spot::Children => {
                 let placed = child_rung.and_then(|rung| {
                     self.put_on_rung(
@@ -2051,7 +2050,6 @@ impl SplitlaneApp {
                         rung,
                         TabContent::Terminal(view.clone()),
                         named_neighbour,
-                        true,
                         cx,
                     )
                 });
@@ -2576,17 +2574,9 @@ impl SplitlaneApp {
                     None => Placement::Parked(ParkedBecause::Ceiling),
                 }
             }
-            // Added behind the tab the person is looking at, and the keyboard
-            // stays where it is - the same as the two arms above.
+            // The keyboard stays where it is, the same as the two arms above.
             Placement::Children => match child_rung.and_then(|rung| {
-                self.put_on_rung(
-                    ws_idx,
-                    rung,
-                    TabContent::Terminal(view.clone()),
-                    None,
-                    false,
-                    cx,
-                )
+                self.put_on_rung(ws_idx, rung, TabContent::Terminal(view.clone()), None, cx)
             }) {
                 Some(_) => placement,
                 None => Placement::Parked(ParkedBecause::Ceiling),

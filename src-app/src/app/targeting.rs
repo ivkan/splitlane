@@ -33,13 +33,14 @@
 //! no setting and no pin: it lasts exactly as long as the opener has sessions
 //! listed, which is what `opened_by` already records.
 //!
-//! **An opener's children share one pane.** A session another session opened
-//! goes by [`place_child`], whichever door put it on screen (a click, the
-//! palette, `splitlane add`, `splitlane show`): it becomes a tab of the pane
-//! already showing one of its siblings, and only the first child takes a
-//! pane - an empty one, a new one inserted beside the opener, or for a click
-//! with no room the one the ladder above would replace. A coordinator with eight children then takes two
-//! panes, not every pane on screen, and the other panes keep what they show.
+//! **An opener's children each take a pane of their own.** A session another
+//! session opened goes by [`place_child`], whichever door put it on screen (a
+//! click, the palette, `splitlane add`, `splitlane show`): an empty pane, or
+//! a new one next to its siblings beside the opener. When neither is to be
+//! had, a session's open goes to the rail, and a person's click takes the
+//! pane of a child they have not been in for the longest ([`climb_for`]), so
+//! a coordinator's sessions make room for each other before anything else on
+//! screen does.
 //!
 //! The return type is an enum rather than an `Entity<Pane>` because rung 3
 //! does not *pick* a pane, it *creates* one - and a caller that flattened the
@@ -104,11 +105,11 @@ pub(crate) struct LeafFacts {
     pub focused: bool,
     /// The surface record the pane shows, when it shows one.
     pub shows: Option<u64>,
-    /// The opener of the session the pane shows: the pane is that opener's
-    /// **children pane**, where its other sessions gather as tabs.
+    /// The opener of the session the pane shows, when another session opened
+    /// it.
     pub family: Option<u64>,
-    /// How many surfaces the pane holds.
-    pub tabs: usize,
+    /// When the pane last took focus, as an order; 0 for never.
+    pub last_focus: u64,
 }
 
 /// The rung the ladder stopped on, with the pane's index in tree order.
@@ -118,11 +119,8 @@ pub(crate) enum Rung {
     Empty(usize),
     NewPane,
     Replace(usize),
-    /// A session opened by another one, added as a tab to the pane already
-    /// showing a session of the same opener.
-    ChildrenTab(usize),
-    /// A new pane inserted right after the pane showing the placed session's
-    /// opener, so its children pane sits beside it.
+    /// A new pane inserted right after this one: the last pane showing a
+    /// sibling of the placed session, or the one showing its opener.
     NewPaneBeside(usize),
 }
 
@@ -131,7 +129,7 @@ impl Rung {
     /// one.
     fn index(self) -> Option<usize> {
         match self {
-            Rung::SameKind(i) | Rung::Empty(i) | Rung::Replace(i) | Rung::ChildrenTab(i) => Some(i),
+            Rung::SameKind(i) | Rung::Empty(i) | Rung::Replace(i) => Some(i),
             Rung::NewPane | Rung::NewPaneBeside(_) => None,
         }
     }
@@ -140,10 +138,9 @@ impl Rung {
 /// The ladder as a decision over facts, so it can be tested without a
 /// window. `room` is whether rung 3 may split.
 ///
-/// A pane that is some opener's children pane is passed over by rung 1 and
-/// is the last thing rung 4 replaces short of an opener: replacing it would
-/// take every child it holds off the screen at once, for a session that is
-/// not one of them.
+/// A pane showing a session another one opened is passed over by rung 1 and
+/// is the last thing rung 4 replaces short of an opener: it is part of a
+/// group somebody is watching, and the session placed here is not one of it.
 pub(crate) fn climb(leaves: &[LeafFacts], kind: SurfaceKind, room: bool) -> Rung {
     if leaves.is_empty() {
         return Rung::NewPane;
@@ -176,14 +173,8 @@ pub(crate) fn climb(leaves: &[LeafFacts], kind: SurfaceKind, room: bool) -> Rung
 /// one rule every door that puts such a session on screen asks - a rail
 /// click, the palette, `splitlane add`, `splitlane show`.
 ///
-/// **An opener's children gather in one pane.** A coordinator hands out more
-/// sessions than there are panes, and with every child taking a pane of its
-/// own they spread over whatever else was on screen, one replacement at a
-/// time. So a child joins the pane already showing one of its siblings, as a
-/// tab; only when there is none does it take a pane - an empty one, or a new
-/// one inserted beside the opener. A child of another opener never joins.
-/// Nothing is stored: the pane is a children pane for as long as it shows a
-/// child, and an ordinary pane again once it does not.
+/// An empty pane, or a new one after the last sibling on screen, so the
+/// children stand beside their opener in the order they came.
 ///
 /// `None` when the only places left are panes showing something else. What
 /// happens then is the asker's: a person's click replaces a pane
@@ -193,35 +184,27 @@ pub(crate) fn place_child(leaves: &[LeafFacts], opener: u64, room: bool) -> Opti
     if leaves.is_empty() {
         return Some(Rung::NewPane);
     }
-    // The pane holding most of the siblings, the first of those on a tie: a
-    // child a person put in a pane of its own does not split the group.
-    let mut group: Option<usize> = None;
-    for (i, leaf) in leaves.iter().enumerate() {
-        if leaf.family == Some(opener) && group.is_none_or(|g| leaf.tabs > leaves[g].tabs) {
-            group = Some(i);
-        }
-    }
-    if let Some(i) = group {
-        return Some(Rung::ChildrenTab(i));
-    }
     if let Some(i) = leaves.iter().position(|leaf| leaf.kind.is_none()) {
         return Some(Rung::Empty(i));
     }
-    if room {
-        return Some(
-            match leaves.iter().position(|leaf| leaf.shows == Some(opener)) {
-                Some(i) => Rung::NewPaneBeside(i),
-                None => Rung::NewPane,
-            },
-        );
+    if !room {
+        return None;
     }
-    None
+    let beside = leaves
+        .iter()
+        .rposition(|leaf| leaf.family == Some(opener))
+        .or_else(|| leaves.iter().position(|leaf| leaf.shows == Some(opener)));
+    Some(beside.map_or(Rung::NewPane, Rung::NewPaneBeside))
 }
 
 /// The ladder for a person's click on a session `opened_by` opened, or the
-/// ordinary one when `opened_by` is `None`: [`place_child`], and with no
-/// place left there, the pane the ordinary ladder would replace - which then
-/// shows a child and so becomes the children pane.
+/// ordinary one when `opened_by` is `None`.
+///
+/// [`place_child`], and with no place left there, the pane of another child:
+/// a sibling before a child of some other opener, and of those the one that
+/// has gone longest without focus. A pane showing an opener is not taken this
+/// way even when that opener is a child itself. Only with no child on screen
+/// does the ordinary ladder say what is replaced.
 pub(crate) fn climb_for(
     leaves: &[LeafFacts],
     kind: SurfaceKind,
@@ -231,7 +214,15 @@ pub(crate) fn climb_for(
     let Some(opener) = opened_by else {
         return climb(leaves, kind, room);
     };
-    place_child(leaves, opener, room).unwrap_or_else(|| climb(leaves, kind, false))
+    if let Some(rung) = place_child(leaves, opener, room) {
+        return rung;
+    }
+    leaves
+        .iter()
+        .enumerate()
+        .filter(|(_, leaf)| leaf.family.is_some() && !leaf.opener)
+        .min_by_key(|(_, leaf)| (leaf.family != Some(opener), leaf.last_focus))
+        .map_or_else(|| climb(leaves, kind, false), |(i, _)| Rung::Replace(i))
 }
 
 /// Where the ladder landed.
@@ -656,17 +647,15 @@ impl SplitlaneApp {
                     focused: focused.as_ref() == Some(pane),
                     shows,
                     family: shows.and_then(|id| self.opener_of(id)),
-                    tabs: pane.read(cx).tabs.len(),
+                    last_focus: self
+                        .pane_focus_order
+                        .get(&pane.entity_id())
+                        .copied()
+                        .unwrap_or(0),
                 }
             })
             .collect();
         Some((leaves, facts))
-    }
-
-    /// The opener whose children pane `pane` is: the opener of the session
-    /// it shows, when another session opened it.
-    pub(crate) fn pane_family(&self, pane: &Entity<Pane>, cx: &App) -> Option<u64> {
-        self.pane_thread(pane, cx).and_then(|id| self.opener_of(id))
     }
 
     /// The surface record behind the terminal `pane` shows, if any.
@@ -754,12 +743,10 @@ impl SplitlaneApp {
     }
 
     /// One line in the orchestration journal for every child the ladder
-    /// placed: whether it joined its opener's children pane as a tab, started
-    /// one in a new pane, or turned a pane that was there into one. It is
-    /// what tells whether children still spread over the screen.
-    fn journal_children_pane(&self, rung: Rung, panes: usize, tabs: usize, thread_id: u64) {
+    /// placed: whether it got a new pane or one that was there. It is what
+    /// tells how often children replace something.
+    fn journal_children_pane(&self, rung: Rung, panes: usize, thread_id: u64) {
         let step = match rung {
-            Rung::ChildrenTab(_) => "joined",
             Rung::NewPaneBeside(_) => "beside",
             Rung::NewPane => "new_pane",
             Rung::Empty(_) | Rung::SameKind(_) | Rung::Replace(_) => "reused",
@@ -771,7 +758,6 @@ impl SplitlaneApp {
                 "step": step,
                 "rung": format!("{rung:?}"),
                 "panes": panes,
-                "tabs": tabs,
             }),
         );
     }
@@ -794,7 +780,7 @@ impl SplitlaneApp {
             TabContent::Terminal(view) => view.read(cx).agent_thread_id,
             _ => None,
         };
-        // Only an agent is gathered with its siblings: a session opens
+        // Only an agent is placed among its siblings: a session opens
         // agents, and a shell that happens to carry a record is not one of
         // its children.
         let opened_by = placed_thread
@@ -804,7 +790,7 @@ impl SplitlaneApp {
         let room = self.room_for_another_pane_now(cx);
         let rung = climb_for(&facts, kind, room, opened_by);
         self.journal_placement(&facts, kind, room, rung, placed_thread);
-        let pane = self.put_on_rung(ws_idx, rung, tab, None, true, cx)?;
+        let pane = self.put_on_rung(ws_idx, rung, tab, None, cx)?;
         self.active_idx = ws_idx;
         self.pending_pane_focus = Some(pane.clone());
         self.reroot_files_tree(cx);
@@ -826,18 +812,13 @@ impl SplitlaneApp {
     /// cannot come to put the same session in different places.
     ///
     /// `anchor` overrides the pane a new pane is inserted after (a caller
-    /// that named a neighbour). `select` is whether a tab added to a children
-    /// pane is raised: a person's click raises it, a session's open adds it
-    /// behind the one the person is looking at. Focus is the caller's, except
-    /// that raising a tab in the pane holding the keyboard keeps the keyboard
-    /// in that pane rather than on a terminal that is no longer drawn.
+    /// that named a neighbour). Focus is the caller's.
     pub(crate) fn put_on_rung(
         &mut self,
         ws_idx: usize,
         rung: Rung,
         tab: TabContent,
         anchor: Option<Entity<Pane>>,
-        select: bool,
         cx: &mut Context<Self>,
     ) -> Option<Entity<Pane>> {
         let leaves = self
@@ -852,21 +833,6 @@ impl SplitlaneApp {
             _ => None,
         };
         let pane = match rung {
-            Rung::ChildrenTab(i) => {
-                let pane = leaves.get(i)?.clone();
-                // Added, not shown in place: the siblings already in the pane
-                // stay one click away in its header.
-                pane.update(cx, |pane, cx| pane.add_tab(tab, select, cx));
-                let holds_keyboard = self
-                    .focused_pane_now
-                    .as_ref()
-                    .and_then(|weak| weak.upgrade())
-                    .is_some_and(|focused| focused == pane);
-                if select && holds_keyboard {
-                    self.pending_pane_focus = Some(pane.clone());
-                }
-                pane
-            }
             Rung::NewPaneBeside(i) => {
                 let anchor = anchor.or_else(|| leaves.get(i).cloned());
                 self.append_pane_after(ws_idx, tab, anchor, cx)?
@@ -887,8 +853,7 @@ impl SplitlaneApp {
         if let Some(thread_id) = thread_id
             && self.opener_of(thread_id).is_some()
         {
-            let tabs = pane.read(cx).tabs.len();
-            self.journal_children_pane(rung, leaves.len(), tabs, thread_id);
+            self.journal_children_pane(rung, leaves.len(), thread_id);
         }
         Some(pane)
     }
@@ -979,7 +944,7 @@ impl SplitlaneApp {
     }
 
     /// [`Self::append_pane_with`], inserted right after `anchor` instead of
-    /// at the end when one is named - the children pane beside its opener.
+    /// at the end when one is named - a child beside its opener.
     /// The row is re-split evenly either way.
     fn append_pane_after(
         &mut self,
@@ -1059,7 +1024,7 @@ mod tests {
         }
     }
 
-    /// A pane showing a session `opener` opened: that opener's children pane.
+    /// A pane showing a session `opener` opened.
     fn child_of(opener: u64, focused: bool) -> LeafFacts {
         LeafFacts {
             family: Some(opener),
@@ -1076,8 +1041,7 @@ mod tests {
     }
 
     /// With the coordinator and an agent pane on screen, the ordinary ladder
-    /// takes the agent's pane, not the coordinator's - whichever has focus. (A
-    /// child of that coordinator climbs `climb_for` and would be a tab.)
+    /// takes the agent's pane, not the coordinator's - whichever has focus.
     #[test]
     fn the_next_child_replaces_the_child_not_the_opener() {
         let panes = [agent(true, true), agent(false, false)];
@@ -1120,75 +1084,48 @@ mod tests {
     /// rail.
     #[test]
     fn a_session_opening_a_child_finds_the_places_a_click_finds() {
-        let grouped = [coordinator(7, true), child_of(7, false)];
-        assert_eq!(place_child(&grouped, 7, false), Some(Rung::ChildrenTab(1)));
         let alone = [coordinator(7, true)];
         assert_eq!(place_child(&alone, 7, true), Some(Rung::NewPaneBeside(0)));
         assert_eq!(place_child(&alone, 7, false), None);
+        let with_child = [coordinator(7, true), child_of(7, false)];
+        assert_eq!(place_child(&with_child, 7, false), None);
         let beside_shell = [coordinator(7, true), shell(false)];
         assert_eq!(place_child(&beside_shell, 7, false), None);
         // A project with no panes takes the child as its first.
         assert_eq!(place_child(&[], 7, false), Some(Rung::NewPane));
         // Wherever `place_child` has an answer, a click gets the same one.
-        for (panes, room) in [(&grouped[..], false), (&alone[..], true)] {
+        for panes in [&alone[..], &with_child[..], &beside_shell[..]] {
             assert_eq!(
-                Some(climb_for(panes, SurfaceKind::Agent, room, Some(7))),
-                place_child(panes, 7, room)
+                Some(climb_for(panes, SurfaceKind::Agent, true, Some(7))),
+                place_child(panes, 7, true)
             );
         }
     }
 
-    /// A child a person put in a pane of its own does not split the group:
-    /// the next child joins the pane holding most of its siblings.
+    /// Every child gets a pane of its own while one fits, after the siblings
+    /// already there.
     #[test]
-    fn the_next_child_joins_the_pane_holding_most_of_its_siblings() {
-        let stray = child_of(7, false);
-        let group = LeafFacts {
-            tabs: 3,
-            ..child_of(7, false)
-        };
-        let panes = [coordinator(7, true), stray, group];
-        assert_eq!(place_child(&panes, 7, false), Some(Rung::ChildrenTab(2)));
-    }
-
-    /// A grandchild groups under the session that opened it, which is itself
-    /// a tab of its own opener's children pane - no special case.
-    #[test]
-    fn a_grandchild_groups_under_its_immediate_opener() {
-        // 7 coordinates; 8 is its child and has opened sessions itself.
-        let middle = LeafFacts {
-            shows: Some(8),
-            opener: true,
-            ..child_of(7, false)
-        };
-        let panes = [coordinator(7, false), middle];
-        assert_eq!(place_child(&panes, 8, true), Some(Rung::NewPaneBeside(1)));
-        let with_grandchild = [coordinator(7, false), middle, child_of(8, true)];
+    fn each_child_takes_a_pane_after_its_siblings() {
+        let first = [shell(false), coordinator(7, true)];
         assert_eq!(
-            place_child(&with_grandchild, 8, false),
-            Some(Rung::ChildrenTab(2))
-        );
-        assert_eq!(
-            place_child(&with_grandchild, 7, false),
-            Some(Rung::ChildrenTab(1))
-        );
-    }
-
-    /// The first child of a coordinator alone on screen starts the children
-    /// pane, inserted right after the coordinator's own.
-    #[test]
-    fn the_first_child_starts_a_children_pane_beside_its_opener() {
-        let panes = [shell(false), coordinator(7, true)];
-        assert_eq!(
-            climb_for(&panes, SurfaceKind::Agent, true, Some(7)),
+            climb_for(&first, SurfaceKind::Agent, true, Some(7)),
             Rung::NewPaneBeside(1)
         );
-        // Room wins over a plain agent pane: the child does not take the
-        // place of a session that has nothing to do with it.
-        let beside_other = [coordinator(7, true), agent(false, false)];
+        let second = [coordinator(7, true), child_of(7, false), shell(false)];
         assert_eq!(
-            climb_for(&beside_other, SurfaceKind::Agent, true, Some(7)),
-            Rung::NewPaneBeside(0)
+            climb_for(&second, SurfaceKind::Agent, true, Some(7)),
+            Rung::NewPaneBeside(1)
+        );
+        let third = [coordinator(7, true), child_of(7, false), child_of(7, false)];
+        assert_eq!(
+            climb_for(&third, SurfaceKind::Agent, true, Some(7)),
+            Rung::NewPaneBeside(2)
+        );
+        // An empty pane is taken before one is added.
+        let empty = [coordinator(7, true), LeafFacts::default()];
+        assert_eq!(
+            climb_for(&empty, SurfaceKind::Agent, true, Some(7)),
+            Rung::Empty(1)
         );
         // An opener that is not on screen has nothing to sit beside.
         assert_eq!(
@@ -1197,53 +1134,72 @@ mod tests {
         );
     }
 
-    /// Every later child is a tab of that pane, whatever has focus and
-    /// whether or not there is room for another pane - the coordinator is
-    /// not touched.
+    /// With no room a click takes the pane of the child nobody has been in
+    /// for the longest, and leaves the coordinator and the person's own panes.
     #[test]
-    fn a_second_child_is_a_tab_in_the_same_pane() {
-        let panes = [coordinator(7, true), child_of(7, false)];
-        for room in [true, false] {
-            assert_eq!(
-                climb_for(&panes, SurfaceKind::Agent, room, Some(7)),
-                Rung::ChildrenTab(1)
-            );
-        }
-        let focused_child = [coordinator(7, false), child_of(7, true)];
-        assert_eq!(
-            climb_for(&focused_child, SurfaceKind::Agent, false, Some(7)),
-            Rung::ChildrenTab(1)
-        );
-    }
-
-    /// A child of another coordinator never joins this one's children pane,
-    /// and does not replace it while a plain pane is there to take.
-    #[test]
-    fn a_child_of_another_opener_does_not_join() {
+    fn with_no_room_a_click_replaces_the_child_left_longest() {
+        let seen = |opener, last_focus| LeafFacts {
+            last_focus,
+            ..child_of(opener, false)
+        };
         let panes = [
-            coordinator(7, false),
-            child_of(7, true),
-            coordinator(9, false),
+            LeafFacts {
+                last_focus: 1,
+                ..coordinator(7, false)
+            },
+            seen(7, 9),
+            seen(7, 4),
+            shell(true),
         ];
         assert_eq!(
-            climb_for(&panes, SurfaceKind::Agent, true, Some(9)),
-            Rung::NewPaneBeside(2)
-        );
-        let with_shell = [coordinator(7, false), child_of(7, true), shell(false)];
-        assert_eq!(
-            climb_for(&with_shell, SurfaceKind::Agent, false, Some(9)),
+            climb_for(&panes, SurfaceKind::Agent, false, Some(7)),
             Rung::Replace(2)
         );
-        // An ordinary session does not land in a children pane either.
+        // A sibling goes before a child of another coordinator, however long
+        // that one has been left.
+        let two_groups = [coordinator(7, true), seen(9, 1), seen(7, 5)];
         assert_eq!(
-            climb(&with_shell, SurfaceKind::Agent, false),
+            climb_for(&two_groups, SurfaceKind::Agent, false, Some(7)),
             Rung::Replace(2)
+        );
+        assert_eq!(
+            climb_for(&two_groups[..2], SurfaceKind::Agent, false, Some(7)),
+            Rung::Replace(1)
         );
     }
 
-    /// No room: the pane step 1 would replace becomes the children pane.
+    /// A child that opened sessions itself is an opener, and is not the pane
+    /// a sibling takes.
     #[test]
-    fn with_no_room_the_pane_that_is_not_an_opener_becomes_the_children_pane() {
+    fn a_child_that_coordinates_keeps_its_pane() {
+        // 7 coordinates; 8 is its child and has opened sessions itself.
+        let middle = LeafFacts {
+            shows: Some(8),
+            opener: true,
+            ..child_of(7, false)
+        };
+        let recent = LeafFacts {
+            last_focus: 9,
+            ..child_of(8, true)
+        };
+        let panes = [coordinator(7, false), middle, recent];
+        for opener in [7, 8] {
+            assert_eq!(
+                climb_for(&panes, SurfaceKind::Agent, false, Some(opener)),
+                Rung::Replace(2)
+            );
+        }
+        // Its own children stand beside it.
+        assert_eq!(
+            place_child(&panes[..2], 8, true),
+            Some(Rung::NewPaneBeside(1))
+        );
+    }
+
+    /// With no child on screen the ordinary ladder says what is replaced: not
+    /// the coordinator while there is anything else.
+    #[test]
+    fn with_no_child_on_screen_another_pane_makes_room() {
         let panes = [coordinator(7, true), shell(false)];
         assert_eq!(
             climb_for(&panes, SurfaceKind::Agent, false, Some(7)),
@@ -1254,11 +1210,11 @@ mod tests {
             climb_for(&agents, SurfaceKind::Agent, false, Some(7)),
             Rung::SameKind(1)
         );
-        // An empty pane is taken before anything is replaced or added.
-        let empty = [coordinator(7, true), LeafFacts::default()];
+        // An ordinary session does not land on a child either.
+        let with_child = [coordinator(7, false), child_of(7, true), shell(false)];
         assert_eq!(
-            climb_for(&empty, SurfaceKind::Agent, true, Some(7)),
-            Rung::Empty(1)
+            climb(&with_child, SurfaceKind::Agent, false),
+            Rung::Replace(2)
         );
     }
 
