@@ -6,6 +6,22 @@ Notable changes to Splitlane are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Each session a coordinator opens gets a pane of its own again.** They no
+  longer share one pane as tabs. A new one goes to an empty pane or beside
+  the coordinator, and with no room it waits in the rail. Clicking one there
+  replaces the coordinator's session you have not been in for the longest,
+  not the coordinator, and one of your own panes only when no such session is
+  on screen. A pane saved with tabs comes back showing the one that was shown;
+  the others are in the rail, still running.
+
+### Fixed
+
+- **A pane swapped by hand closes when its session ends.** After a session
+  was moved onto another one's pane, the pane that one was put in stayed on
+  screen once its process had exited.
+
 ## [0.8.0] - 2026-12-24
 
 ### Added

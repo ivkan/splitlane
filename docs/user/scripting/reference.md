@@ -58,9 +58,8 @@ configuration files:
   KEY`, before or after the verb, or in `SPLITLANE_SESSION_KEY`, to `send`,
   `key`, `interrupt` and `close` for that session. `--as NAME` is what the
   session's row calls the program that opened it. Opened from a pane, the
-  session goes where its opener's sessions go: a tab, behind the one shown,
-  of the pane already showing one of them; otherwise an empty pane, or a new
-  pane beside the opener where one fits (see [Layouts](../layouts.md)).
+  session goes to an empty pane, or to a new pane beside the opener and the
+  sessions it already has on screen, where one fits (see [Layouts](../layouts.md)).
   Opened from outside a pane, it goes into an empty pane, or a new pane where
   one fits. Either way it goes into the rail with no pane when there is no
   such place; it never takes the place of what a pane is showing, and the
@@ -97,9 +96,8 @@ configuration files:
   session changes hands, and the journal's `park` line records `asked` and
   `opened_by_caller`.
   `show` puts a session that has no pane into one. A session another one
-  opened goes where a rail click would put it: a tab, raised, of the pane
-  already showing one of its opener's sessions, or an empty pane, or a new
-  pane beside its opener. Failing those, and for other sessions: an empty
+  opened goes to an empty pane, or a new pane beside its opener and the
+  sessions that one has on screen. Failing those, and for other sessions: an empty
   pane, a new pane, or the pane of another session the caller opened, the
   one that has gone longest without focus.
 - `close` is "Delete session": it stops the session's process and drops its
