@@ -90,6 +90,36 @@ impl RailSource {
             RailSource::PtyFlow | RailSource::Terminal | RailSource::None => "T3",
         }
     }
+
+    /// Whether a question `agent` puts to a person would show on the rail as
+    /// `waiting` while this source speaks for it.
+    ///
+    /// The agent's own file does say so. A hook does only for the agents
+    /// whose hooks have an event for it: the rest report turns and tools, and
+    /// one of them stopped at a permission question reads as still running.
+    pub fn sees_questions(self, agent: crate::agent_launcher::TerminalAgent) -> bool {
+        match self {
+            RailSource::Detector => true,
+            // Codex is read from its own file or not at all.
+            RailSource::Hook => {
+                reports_questions(agent) && agent != crate::agent_launcher::TerminalAgent::Codex
+            }
+            RailSource::PtyFlow | RailSource::Terminal | RailSource::None => false,
+        }
+    }
+}
+
+/// Whether anything this build reads from `agent` says that it is asking a
+/// person something: its own file, or an event of its hooks.
+pub fn reports_questions(agent: crate::agent_launcher::TerminalAgent) -> bool {
+    use crate::agent_launcher::TerminalAgent;
+    matches!(
+        agent,
+        TerminalAgent::ClaudeCode
+            | TerminalAgent::Codex
+            | TerminalAgent::CodeBuddy
+            | TerminalAgent::OpenCode
+    )
 }
 
 /// How the last run ended.
@@ -135,7 +165,9 @@ pub enum OpeningPrompt {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotWritten {
     /// The session is waiting for a person, and what it asks is theirs to
-    /// answer. Text written there would be an answer.
+    /// answer. Text written there would be an answer. Or a person is typing
+    /// on its input line, and the text came from a session that only messages
+    /// it.
     Waiting,
     /// Nothing showed an agent taking text in the pane. What reads the pane's
     /// input may be a shell, and text sent to a shell is a command.
@@ -566,6 +598,19 @@ mod tests {
         snap.opening_prompt = Some(OpeningPrompt::NotWritten(NotWritten::Waiting));
         assert_eq!(snap.to_json()["opening_prompt"], "not_written");
         assert_eq!(snap.to_json()["opening_prompt_reason"], "waiting");
+    }
+
+    #[test]
+    fn a_question_is_seen_only_where_something_reports_it() {
+        use crate::agent_launcher::TerminalAgent;
+        assert!(RailSource::Detector.sees_questions(TerminalAgent::Codex));
+        assert!(RailSource::Hook.sees_questions(TerminalAgent::ClaudeCode));
+        // Its hooks have no event for a permission question.
+        assert!(!RailSource::Hook.sees_questions(TerminalAgent::Codex));
+        assert!(!RailSource::Hook.sees_questions(TerminalAgent::Gemini));
+        for blind in [RailSource::PtyFlow, RailSource::Terminal, RailSource::None] {
+            assert!(!blind.sees_questions(TerminalAgent::ClaudeCode));
+        }
     }
 
     #[test]

@@ -3408,6 +3408,7 @@ mod tests {
         let opened_by = splitlane_config::schema::OpenedBy {
             id: threads[1].id,
             title: "plan".to_string(),
+            above: Vec::new(),
         };
         threads[2].opened_by = Some(opened_by.clone());
         threads[3].opened_by = Some(opened_by.clone());
@@ -3442,6 +3443,7 @@ mod tests {
             Some(splitlane_config::schema::OpenedBy {
                 id: thread.id,
                 title: thread.title.clone(),
+                above: Vec::new(),
             })
         };
         let mut threads = vec![agent("plan"), agent("api"), agent("deeper"), agent("loop")];
@@ -3478,6 +3480,7 @@ mod tests {
         threads[1].opened_by = Some(splitlane_config::schema::OpenedBy {
             id: threads[0].id,
             title: "plan".to_string(),
+            above: Vec::new(),
         });
         threads[3].shell_runs_agent = true;
         assert_eq!(
@@ -3497,6 +3500,7 @@ mod tests {
         threads[1].opened_by = Some(splitlane_config::schema::OpenedBy {
             id: u64::MAX,
             title: "plan".to_string(),
+            above: Vec::new(),
         });
         let order = surface_row_order(&threads);
         assert_eq!(titles(&threads, &order.agents), ["newest", "api", "older"]);
@@ -3542,6 +3546,7 @@ mod tests {
         let opened_by = splitlane_config::schema::OpenedBy {
             id: threads[1].id,
             title: "plan".to_string(),
+            above: Vec::new(),
         };
         threads[2].opened_by = Some(opened_by.clone());
         threads[3].opened_by = Some(opened_by);
@@ -3614,6 +3619,7 @@ mod tests {
         let gone = splitlane_config::schema::OpenedBy {
             id: u64::MAX,
             title: "plan".to_string(),
+            above: Vec::new(),
         };
         threads[0].opened_by = Some(gone.clone());
         threads[2].opened_by = Some(gone);
@@ -3648,6 +3654,7 @@ mod tests {
         threads[1].opened_by = Some(splitlane_config::schema::OpenedBy {
             id: threads[0].id,
             title: "lead".to_string(),
+            above: Vec::new(),
         });
         let order = surface_row_order(&threads).agents;
         let rows = bracketed_rows(&order, &threads, &std::collections::HashSet::new());
@@ -3666,6 +3673,7 @@ mod tests {
             Some(splitlane_config::schema::OpenedBy {
                 id: thread.id,
                 title: thread.title.clone(),
+                above: Vec::new(),
             })
         };
         let mut threads = vec![agent("plan"), agent("api"), agent("deeper"), agent("loop")];

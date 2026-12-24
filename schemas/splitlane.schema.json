@@ -253,6 +253,11 @@
       "description": "Let a program that is not running in a pane open agent sessions. Null/true (default): a script, a scheduled job or another program of yours may run 'splitlane add' in a directory of a project open in Splitlane, and write to and close the sessions it opened with the key 'add' gave it. At most 8 such sessions run at a time. False: a caller outside a pane needs the app to be launched with SPLITLANE_IPC_ORCHESTRATION=1, as before.",
       "default": true
     },
+    "session_messages": {
+      "type": ["boolean", "null"],
+      "description": "Let agent sessions send text to each other. Null/true (default): a session in a pane may message any agent session in any open project without the person being asked; the text begins with a line naming the sender. A session that is waiting for a person takes no message, and an agent that gives Splitlane no signal when it asks something still needs the person's leave. False: a session writes only into the sessions it opened and those under them, and into one a person opened after they allow it.",
+      "default": true
+    },
     "on_quit": {
       "type": ["string", "null"],
       "description": "What Quit and the window's close button do while agent sessions are open. 'keep': the sessions keep working and the window is put away (hidden on macOS, minimised on Linux and Windows); launching Splitlane again brings it back. 'stop': the app ends and every session's processes end with it. 'ask': ask each time. Null (default): 'keep' on macOS, 'ask' on Linux and Windows. Restarting into an update always ends the app.",

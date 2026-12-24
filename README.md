@@ -128,9 +128,9 @@ not collide with readline. The full list is in Settings → Shortcuts and
 
 An agent in a pane can open agent sessions of its own: hand each a task, wait
 for its turn to end, read the answer, stop it when the plan changes, close it.
-Nothing has to be switched on, because it reaches only what it opened - which
-is no more than it could do by starting a second agent in its own shell. Done
-through Splitlane, each of those sessions is a row in the rail with a status
+Nothing has to be switched on. What it may stop, move and close is only what
+it opened - no more than it could do by starting a second agent in its own
+shell. Done through Splitlane, each of those sessions is a row in the rail with a status
 you can see.
 
 <p align="center">
@@ -142,15 +142,16 @@ you can see.
   them, joined by a bracket in the margin. The opener's row counts them, and
   the count folds them away; folded, the row says what they are doing. Each
   one's pane says `opened by <name>`.
-- **Eight at most, two levels deep.** A session that was opened by another
-  may open sessions of its own, and those open none. The eight are shared by
-  everything under the session you opened, and each works in its opener's
+- **Twenty-four at most, at any depth.** A session that was opened by another
+  may open sessions of its own, and so may those. The twenty-four are shared
+  by everything under the session you opened, and each works in its opener's
   worktree.
-- **A session you opened is yours.** When an agent sends to one, nothing is
-  written and you are asked, in that agent's own pane: `plan wants to send
-  messages to api`. Your answer holds for that pair of sessions until you quit.
-  `Stop plan driving` takes it back, and an agent never closes a session you
-  opened.
+- **Sessions can message each other.** An agent may send text to any agent
+  session in any open project, one you opened included, and you are not asked.
+  It never closes a session you opened, and stopping one's turn or pressing a
+  key in it still asks you first. Settings > Agents > Let sessions message
+  each other turns this off; an agent then writes only to the sessions under
+  it, and to yours after you allow it.
 - **An agent closes only what it opened**, and what those sessions opened.
   Even then, a session in the middle of a turn, or waiting for a person,
   closes only with `--stop-turn`. If you typed into it and have not read its answer, the

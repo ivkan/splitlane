@@ -57,6 +57,7 @@ impl SplitlaneApp {
         let fleet_skill = config.fleet_skill_enabled();
         let tell_opener = config.tell_opener_enabled();
         let script_sessions = config.script_sessions_enabled();
+        let session_messages = config.session_messages_enabled();
         let codex_drive = config.codex_drive_enabled();
 
         let mut agents = div().flex().flex_col();
@@ -178,6 +179,24 @@ impl SplitlaneApp {
             }),
         ));
 
+        access = access.child(setting_toggle_row(
+            ui,
+            "agents-session-messages",
+            "Let sessions message each other",
+            Some(SharedString::from(
+                "an agent may send text to any agent session without asking you",
+            )),
+            session_messages,
+            cx.listener(move |this, _: &ClickEvent, _w, cx| {
+                this.persist_setting(
+                    false,
+                    "session_messages",
+                    serde_json::Value::Bool(!session_messages),
+                    cx,
+                );
+            }),
+        ));
+
         access = access.child(caption(
             ui,
             "Bypass permissions launches Claude Code with no protection against prompt \
@@ -190,7 +209,9 @@ impl SplitlaneApp {
              waiting on, once that session is idle and its input line is empty. A script \
              opens a session with `splitlane add` from a directory of a project open here; \
              the row says `by` and the name it gave, and it can write only to sessions it \
-             opened.",
+             opened. A message between sessions begins with a line naming its sender; an agent \
+             misled by something it read can pass that on this way, so turn it off if some of \
+             your sessions may do more than others. A session waiting for you takes no message.",
         ));
 
         // Codex allows a socket by name on macOS only, so the switch is drawn

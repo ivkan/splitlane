@@ -26,16 +26,12 @@ use crate::terminal::view::TerminalView;
 /// a person opened, and every session under it.
 ///
 /// Counted in sessions and not in panes: a session with no pane to go to is
-/// opened without one, so room on screen is never what stops the ninth.
+/// opened without one, so room on screen is never what stops the next.
 /// Counted across the tree and not per opener: a session it opened opening
-/// sessions of its own spends from the same eight, so depth does not
-/// multiply what one person's session can start.
-pub(crate) const MAX_OPENED_SESSIONS: usize = 8;
-
-/// How deep the tree of openers goes. A session a person opened is at depth
-/// zero; one it opened is at one and may open sessions of its own; those are
-/// at two and open none.
-pub(crate) const MAX_OPEN_DEPTH: usize = 2;
+/// sessions of its own spends from the same count, so depth does not
+/// multiply what one person's session can start. It is the one thing that
+/// stops an agent in a loop: depth has no limit of its own.
+pub(crate) const MAX_OPENED_SESSIONS: usize = 24;
 
 /// The text put in front of whatever one session writes into another.
 ///
@@ -264,13 +260,13 @@ pub(crate) enum Refusal {
     /// The caller's tree of openers already has [`MAX_OPENED_SESSIONS`]
     /// sessions running.
     WorkerCeiling,
-    /// The caller is at [`MAX_OPEN_DEPTH`], or was opened by a program
-    /// outside a pane. The word predates depth two and is published.
+    /// The caller was opened by a program outside a pane. The word is from
+    /// when no opened session could open others, and is published.
     OpenedSessionCannotOpen,
     /// A pane was required and there is none to give.
     NoRoom,
-    /// The target is not a session the caller opened, nor one opened by a
-    /// session the caller opened.
+    /// The target is not under the caller in the tree of openers, and what
+    /// was asked is not a message it takes from any session.
     NotYours,
     /// The target is the caller's own session.
     Itself,
@@ -338,16 +334,17 @@ impl Refusal {
                  opened it, or by the others that one opened are still running; close one \
                  first"
             ),
-            Refusal::OpenedSessionCannotOpen => "this session is two levels below the session \
-                 a person opened, or was opened by a script, and cannot open sessions; do the \
-                 task in this one"
+            Refusal::OpenedSessionCannotOpen => "this session was opened by a script and \
+                 cannot open sessions; do the task in this one"
                 .to_string(),
             Refusal::NoRoom => "no pane is empty and another would not fit; ask without \
                  requiring a pane to open the session in the rail"
                 .to_string(),
             Refusal::NotYours => "the target is not a session the calling session opened, \
-                 nor one opened by a session it opened; a session works only through the \
-                 sessions under it"
+                 nor one under those; a session stops, moves and closes only the sessions \
+                 under it, and sends text to others only where the person lets sessions \
+                 message each other and the target is an agent whose questions Splitlane \
+                 can see"
                 .to_string(),
             Refusal::Itself => "the target is the calling session itself".to_string(),
             Refusal::Waiting => "the target is waiting for a person, and only a person \
@@ -399,19 +396,11 @@ pub(crate) struct PaneCaller {
     pub thread_id: u64,
     pub ws_idx: usize,
     pub title: String,
-    /// How many openers stand between this session and a person: 0 for one
-    /// a person opened, 1 for one that session opened, and so on. A session
-    /// a program outside a pane opened, and one whose opener's record is
-    /// gone, count as [`MAX_OPEN_DEPTH`]: neither has a tree whose budget it
-    /// could be counted against.
-    pub depth: usize,
-}
-
-impl PaneCaller {
     /// Whether this session was itself opened by a session or a program.
-    pub(crate) fn opened(&self) -> bool {
-        self.depth > 0
-    }
+    pub opened: bool,
+    /// Whether a program outside a pane opened it. Such a session opens none:
+    /// the count that bounds those sessions would otherwise bound nothing.
+    pub by_script: bool,
 }
 
 /// Who is asking.
@@ -521,9 +510,8 @@ impl LaunchGates {
 /// Whether `caller` may open a session, its tree of openers having
 /// `already_open` running.
 ///
-/// A caller in a pane needs nothing switched on. It is bounded instead: by a
-/// count shared by the whole tree, and by depth - a session two levels below
-/// a person's opens none.
+/// A caller in a pane needs nothing switched on. It is bounded instead by a
+/// count shared by the whole tree, at whatever level of it the caller is.
 ///
 /// A caller outside one is let in by the setting, bounded by a count across
 /// the app, and where the setting is off by the launch variables as before.
@@ -536,7 +524,7 @@ pub(crate) fn may_open(
 ) -> Result<(), Refusal> {
     match caller {
         Caller::Pane(pane) => {
-            if pane.depth >= MAX_OPEN_DEPTH {
+            if pane.by_script {
                 return Err(Refusal::OpenedSessionCannotOpen);
             }
             if already_open >= MAX_OPENED_SESSIONS {
@@ -563,44 +551,49 @@ pub(crate) fn may_open(
     }
 }
 
-/// The sessions above `thread_id` in the tree of openers, nearest first,
-/// and whether the chain ends at a session nobody opened. `records` maps each
-/// session's record id to the id of the session that opened it.
+/// Which session opened which, by record id, from the sessions there are.
 ///
-/// The chain does not end so when an opener's record is gone - closed, or
-/// lost with a file - since what opened that one can no longer be known. A
-/// file can also say anything, cycles included, so the walk stops a step past
-/// the deepest tree the rules allow and calls that unknown too.
-pub(crate) fn openers_above(
-    thread_id: u64,
-    records: &HashMap<u64, Option<u64>>,
-) -> (Vec<u64>, bool) {
-    let mut above = Vec::new();
-    let mut current = thread_id;
-    while above.len() <= MAX_OPEN_DEPTH {
-        let Some(opener) = records.get(&current) else {
-            return (above, false);
-        };
-        let Some(opener) = *opener else {
-            return (above, true);
-        };
-        if opener == thread_id || above.contains(&opener) {
-            return (above, false);
+/// A closed opener has no record of its own any more, so what stood above it
+/// is taken from the sessions it opened, which were given it when it closed
+/// ([`splitlane_config::schema::OpenedBy::above`]).
+pub(crate) fn opener_records_of<'a>(
+    sessions: impl Iterator<Item = (u64, Option<&'a splitlane_config::schema::OpenedBy>)>,
+) -> HashMap<u64, Option<u64>> {
+    let sessions: Vec<_> = sessions.collect();
+    let mut records: HashMap<u64, Option<u64>> = sessions
+        .iter()
+        .map(|(id, by)| (*id, by.map(|by| by.id)))
+        .collect();
+    for by in sessions.iter().filter_map(|(_, by)| *by) {
+        let mut below = by.id;
+        for above in &by.above {
+            // A session that is still open speaks for itself.
+            records.entry(below).or_insert(Some(*above));
+            below = *above;
         }
-        above.push(opener);
-        current = opener;
     }
-    (above, false)
+    records
 }
 
-/// How deep `thread_id` sits in its tree of openers ([`PaneCaller::depth`]).
-/// A chain that cannot be followed to its top counts as the deepest: a
-/// session whose tree is not known has no budget to be counted against.
-pub(crate) fn depth_in_tree(thread_id: u64, records: &HashMap<u64, Option<u64>>) -> usize {
-    match openers_above(thread_id, records) {
-        (above, true) => above.len(),
-        (_, false) => MAX_OPEN_DEPTH,
+/// The sessions above `thread_id` in the tree of openers, nearest first.
+/// `records` maps each session's record id to the id of the session that
+/// opened it.
+///
+/// An opener whose record is gone is still named, and is the last: what
+/// opened that one can no longer be known, and the sessions it opened go on
+/// sharing it as the top of their tree. A file can say anything, cycles
+/// included, so the walk stops at the first id it has seen.
+pub(crate) fn openers_above(thread_id: u64, records: &HashMap<u64, Option<u64>>) -> Vec<u64> {
+    let mut above = Vec::new();
+    let mut current = thread_id;
+    while let Some(Some(opener)) = records.get(&current) {
+        if *opener == thread_id || above.contains(opener) {
+            break;
+        }
+        above.push(*opener);
+        current = *opener;
     }
+    above
 }
 
 /// How many sessions under the top of `thread_id`'s tree of openers are
@@ -612,42 +605,87 @@ pub(crate) fn sessions_in_tree(
     running: impl Fn(u64) -> bool,
 ) -> usize {
     let root = openers_above(thread_id, records)
-        .0
         .last()
         .copied()
         .unwrap_or(thread_id);
     records
         .keys()
         .filter(|id| **id != root && running(**id))
-        .filter(|id| openers_above(**id, records).0.contains(&root))
+        .filter(|id| openers_above(**id, records).contains(&root))
         .count()
 }
 
 /// Whether the session `caller` stands above a session whose opener is
-/// `opened_by` and whose opener's opener is `grand_opener`: it opened the
-/// session, or opened the session that did.
+/// `opened_by`, with `higher_openers` above that one: it opened the session,
+/// or a session somewhere under it did.
 ///
 /// An opener answers for the whole of the work it handed out, and a session
 /// it opened that opened others is still doing that work. Its own opener
 /// and the sessions beside it are no part of what it was handed, so a
 /// session reaches down its own branch and never up or across.
-pub(crate) fn opened_under(opened_by: Option<u64>, grand_opener: Option<u64>, caller: u64) -> bool {
-    opened_by == Some(caller) || grand_opener == Some(caller)
+pub(crate) fn opened_under(opened_by: Option<u64>, higher_openers: &[u64], caller: u64) -> bool {
+    opened_by == Some(caller) || higher_openers.contains(&caller)
 }
 
 /// The session a write is aimed at, as the rules see it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct WriteTarget {
     /// Its surface record, when it has one.
     pub thread_id: Option<u64>,
     /// The record id of the session that opened it, if a session did.
     pub opened_by: Option<u64>,
-    /// The record id of the session that opened that one, if a session did.
-    pub grand_opener: Option<u64>,
+    /// The record ids of the sessions above that one, nearest first.
+    pub higher_openers: Vec<u64>,
     /// The rail says it is waiting for a person.
     pub waiting: bool,
+    /// Any session may send it text ([`SplitlaneApp::takes_messages`]). Never
+    /// set for a key, which can stop a turn or answer a question.
+    pub takes_messages: bool,
     /// Where a person's leave for this caller to drive it stands.
     pub drive: Drive,
+}
+
+impl WriteTarget {
+    /// The same target for a key rather than a message.
+    pub(crate) fn for_a_key(self) -> Self {
+        Self {
+            takes_messages: false,
+            ..self
+        }
+    }
+}
+
+/// Who a text kept for a session's agent to start came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TextFrom {
+    /// The session that opened it, or the one a person let drive it.
+    Opener,
+    /// Any other session ([`WriteLeave::Peer`]).
+    Peer,
+    /// A program outside a pane.
+    Program,
+}
+
+impl TextFrom {
+    fn opener_or_program(from_opener: bool) -> Self {
+        if from_opener {
+            Self::Opener
+        } else {
+            Self::Program
+        }
+    }
+}
+
+/// The session an Enter follows a text into, when a session or a program sent
+/// the text and not a person.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct SessionEnter {
+    pub thread_id: u64,
+    /// The text went in as [`WriteLeave::Peer`].
+    pub message: bool,
+    /// The text is the one kept for a session's agent to start
+    /// (`rail.opening_prompt`).
+    pub opening: bool,
 }
 
 /// On what ground a write is let through.
@@ -659,6 +697,10 @@ pub(crate) enum WriteLeave {
     /// A person opened the target and let the caller drive it. The text is
     /// marked the same way.
     Driver,
+    /// Neither: sessions may message each other, and this is a message. The
+    /// text is marked the same way, but the target answers to nobody new:
+    /// the end of its turn is told to whoever would have heard of it before.
+    Peer,
     /// The app was launched with the variable that opens writes, which is
     /// what let a write through before sessions could own sessions. Nothing
     /// about such a write changes.
@@ -745,7 +787,7 @@ pub(crate) fn may_write(
     if target.waiting {
         return Err(WriteDenied::Refused(Refusal::Waiting));
     }
-    if opened_under(target.opened_by, target.grand_opener, pane.thread_id) {
+    if opened_under(target.opened_by, &target.higher_openers, pane.thread_id) {
         return Ok(WriteLeave::Opener);
     }
     if target.drive == Drive::Standing(Standing::Allowed) {
@@ -753,6 +795,10 @@ pub(crate) fn may_write(
     }
     if gate_open {
         return Ok(WriteLeave::LaunchVariable);
+    }
+    // A no the person gave about this pair stands.
+    if target.takes_messages && target.drive != Drive::Standing(Standing::Declined) {
+        return Ok(WriteLeave::Peer);
     }
     match target.drive {
         Drive::Standing(Standing::Declined) => Err(WriteDenied::Refused(Refusal::PersonDeclined)),
@@ -766,8 +812,8 @@ pub(crate) fn may_write(
 /// Whether `caller` may stop the turn `target` is in.
 ///
 /// Stopping a turn is a key written into the session, so the grounds are
-/// those of [`may_write`], with one difference: a session never stops its own
-/// turn, whatever the app was launched with. The call that asked would be
+/// those [`may_write`] has for a key, with one difference: a session never
+/// stops its own turn, whatever the app was launched with. The call that asked would be
 /// part of the turn it stopped.
 ///
 /// A session that is waiting for a person is refused for the reason it is
@@ -783,7 +829,7 @@ pub(crate) fn may_interrupt(
     {
         return Err(WriteDenied::Refused(Refusal::Itself));
     }
-    may_write(caller, target, gate_open)
+    may_write(caller, target.for_a_key(), gate_open)
 }
 
 /// Whether `caller` may take `target` out of its pane or put it in one.
@@ -806,7 +852,7 @@ pub(crate) fn may_arrange(
     if target.thread_id == Some(pane.thread_id) {
         return Err(Refusal::Itself);
     }
-    if opened_under(target.opened_by, target.grand_opener, pane.thread_id) {
+    if opened_under(target.opened_by, &target.higher_openers, pane.thread_id) {
         Ok(())
     } else {
         Err(Refusal::NotYours)
@@ -893,12 +939,12 @@ pub(crate) fn opener_is_owed(claim: OpenerClaim) -> bool {
 }
 
 /// The session a close is aimed at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CloseTarget {
     pub thread_id: u64,
     pub ws_idx: usize,
     pub opened_by: Option<u64>,
-    pub grand_opener: Option<u64>,
+    pub higher_openers: Vec<u64>,
     /// The rail says `running` or `waiting`: a turn is in flight, or a
     /// question to a person is on screen.
     pub turn_in_flight: bool,
@@ -953,7 +999,7 @@ pub(crate) fn may_close(
             if target.ws_idx != pane.ws_idx {
                 return Err(Refusal::OtherProject);
             }
-            if !opened_under(target.opened_by, target.grand_opener, pane.thread_id) {
+            if !opened_under(target.opened_by, &target.higher_openers, pane.thread_id) {
                 return Err(Refusal::NotYours);
             }
         }
@@ -974,14 +1020,14 @@ pub(crate) fn may_close(
 }
 
 /// A pane, as the choice of which one to give up sees it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PaneFacts {
     /// The surface record showing in it, if it shows one.
     pub thread_id: Option<u64>,
     /// Who opened that session.
     pub opened_by: Option<u64>,
-    /// Who opened the session that opened it.
-    pub grand_opener: Option<u64>,
+    /// The sessions above that one, nearest first.
+    pub higher_openers: Vec<u64>,
     /// When the pane last took focus; 0 for never.
     pub focused: u64,
 }
@@ -999,7 +1045,7 @@ pub(crate) fn pane_to_give_up(panes: &[PaneFacts], opener: u64, showing: u64) ->
         .iter()
         .enumerate()
         .filter(|(_, pane)| {
-            opened_under(pane.opened_by, pane.grand_opener, opener)
+            opened_under(pane.opened_by, &pane.higher_openers, opener)
                 && pane.thread_id.is_some()
                 && pane.thread_id != Some(showing)
                 && pane.thread_id != Some(opener)
@@ -1175,7 +1221,8 @@ impl SplitlaneApp {
                     thread_id,
                     ws_idx,
                     title: thread.title.clone(),
-                    depth: self.depth_of(thread),
+                    opened: thread.opened_by.is_some() || thread.opened_by_script.is_some(),
+                    by_script: thread.opened_by_script.is_some(),
                 })
             });
         found.map_or(Caller::Outside, Caller::Pane)
@@ -1190,14 +1237,16 @@ impl SplitlaneApp {
                 .find(|(_, held)| *held == terminal)
                 .map(|(thread_id, _)| *thread_id)
         });
-        let (opened_by, grand_opener) = thread_id.map_or((None, None), |id| self.openers_of(id));
+        let (opened_by, higher_openers) =
+            thread_id.map_or((None, Vec::new()), |id| self.openers_of(id));
         WriteTarget {
             thread_id,
             opened_by,
-            grand_opener,
+            higher_openers,
             waiting: self
                 .rail_snapshot_for(terminal, thread_id, cx)
                 .is_some_and(|rail| rail.status == crate::project::ThreadStatus::WaitingForInput),
+            takes_messages: false,
             drive: Drive::NotOffered,
         }
     }
@@ -1212,9 +1261,53 @@ impl SplitlaneApp {
     ) -> WriteTarget {
         let target = self.write_target(terminal, cx);
         WriteTarget {
-            drive: self.drive_between(caller, target),
+            drive: self.drive_between(caller, &target),
+            takes_messages: self.speaks_for_an_agent(caller)
+                && self.takes_messages(terminal, target.thread_id, cx),
             ..target
         }
+    }
+
+    /// Whether a call comes from a pane an agent runs in. Being free to
+    /// message is for agents: a build script or a server in a shell is a
+    /// program that nobody gave a task, and goes on asking.
+    fn speaks_for_an_agent(&self, caller: &Caller) -> bool {
+        let Caller::Pane(pane) = caller else {
+            return false;
+        };
+        self.thread_by_id(pane.thread_id)
+            .is_some_and(crate::app::agents_sidebar::is_agent_session)
+    }
+
+    /// Whether any session may send this one text without a person being
+    /// asked.
+    ///
+    /// Only an agent session: text written to a shell is a command. And only
+    /// one whose questions to a person the rail can see. For an agent that
+    /// gives no signal, a permission question on its screen looks like any
+    /// other output, and an Enter sent there would answer it. A session not
+    /// started yet has nothing on its screen, and is judged by its agent:
+    /// the text is written once that agent is up, past anything it asks.
+    fn takes_messages(
+        &self,
+        terminal: &Entity<TerminalView>,
+        thread_id: Option<u64>,
+        cx: &App,
+    ) -> bool {
+        // A surface with no agent of its own is a shell, whatever was started
+        // in it by hand.
+        let Some(agent) = thread_id
+            .and_then(|id| self.thread_by_id(id))
+            .and_then(|thread| thread.terminal_agent)
+        else {
+            return false;
+        };
+        self.cached_config.session_messages_enabled()
+            && ((terminal.read(cx).backend_not_started()
+                && crate::rail_state::reports_questions(agent))
+                || self
+                    .rail_snapshot_for(terminal, thread_id, cx)
+                    .is_some_and(|rail| rail.source.sees_questions(agent)))
     }
 
     /// Whether a person can be asked about this caller and this target, and
@@ -1224,11 +1317,11 @@ impl SplitlaneApp {
     /// is something to ask about. A shell is not: text written to a shell is
     /// a command. And a session that was itself opened by one asks for
     /// nothing - it has a task, not a plan of its own.
-    fn drive_between(&self, caller: &Caller, target: WriteTarget) -> Drive {
+    fn drive_between(&self, caller: &Caller, target: &WriteTarget) -> Drive {
         let (Caller::Pane(pane), Some(thread_id)) = (caller, target.thread_id) else {
             return Drive::NotOffered;
         };
-        if pane.opened() || target.opened_by.is_some() || thread_id == pane.thread_id {
+        if pane.opened || target.opened_by.is_some() || thread_id == pane.thread_id {
             return Drive::NotOffered;
         }
         let in_callers_project = self.workspaces.get(pane.ws_idx).is_some_and(|container| {
@@ -1547,7 +1640,7 @@ impl SplitlaneApp {
             .get("asked")
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false);
-        if let Err(refusal) = may_park(&caller, target, LaunchGates::read(), asked) {
+        if let Err(refusal) = may_park(&caller, target.clone(), LaunchGates::read(), asked) {
             let mut response = self.refused(refusal, "surface.park", target.thread_id, &caller);
             // Name the way through, and when it is right to take it.
             if refusal == Refusal::NotYours
@@ -1567,7 +1660,7 @@ impl SplitlaneApp {
         let asked = asked && matches!(caller, Caller::Pane(_));
         let opened_by_caller = match &caller {
             Caller::Pane(pane) => {
-                opened_under(target.opened_by, target.grand_opener, pane.thread_id)
+                opened_under(target.opened_by, &target.higher_openers, pane.thread_id)
             }
             Caller::Outside | Caller::Keyholder { .. } => false,
         };
@@ -1637,13 +1730,18 @@ impl SplitlaneApp {
             thread_id,
             ws_idx,
             opened_by: target.opened_by,
-            grand_opener: target.grand_opener,
+            higher_openers: target.higher_openers.clone(),
             turn_in_flight,
             unseen_by_person: self
                 .thread_by_id(thread_id)
                 .is_some_and(|thread| thread.finished_unseen.is_some()),
         };
-        if let Err(refusal) = may_close(&caller, close_target, LaunchGates::read(), stop_turn) {
+        if let Err(refusal) = may_close(
+            &caller,
+            close_target.clone(),
+            LaunchGates::read(),
+            stop_turn,
+        ) {
             return self.refused(refusal, METHOD, Some(thread_id), &caller);
         }
         let surface_id = terminal.entity_id().as_u64();
@@ -1692,7 +1790,7 @@ impl SplitlaneApp {
         };
         let caller = self.caller_with_key(lineage, params, cx);
         let target = WriteTarget {
-            drive: self.drive_between(&caller, target),
+            drive: self.drive_between(&caller, &target),
             ..target
         };
         let phone = crate::remote::verified_device(params).map(str::to_string);
@@ -1703,7 +1801,7 @@ impl SplitlaneApp {
         }
         if let Err(denied) = may_interrupt(
             &caller,
-            target,
+            target.clone(),
             LaunchGates::read().scripting || phone.is_some(),
         ) {
             let reason = match denied {
@@ -1828,7 +1926,7 @@ impl SplitlaneApp {
             Err(response) => return response,
         };
         let caller = self.caller_of(lineage, cx);
-        if let Err(refusal) = may_arrange(&caller, target, LaunchGates::read()) {
+        if let Err(refusal) = may_arrange(&caller, target.clone(), LaunchGates::read()) {
             return self.refused(refusal, METHOD, target.thread_id, &caller);
         }
         let surface_id = terminal.entity_id().as_u64();
@@ -1913,12 +2011,12 @@ impl SplitlaneApp {
                             .surface()
                             .and_then(|tab| tab.as_terminal().cloned())
                             .and_then(|view| view.read(cx).agent_thread_id);
-                        let (opened_by, grand_opener) =
-                            shown_thread.map_or((None, None), |id| self.openers_of(id));
+                        let (opened_by, higher_openers) =
+                            shown_thread.map_or((None, Vec::new()), |id| self.openers_of(id));
                         PaneFacts {
                             thread_id: shown_thread,
                             opened_by,
-                            grand_opener,
+                            higher_openers,
                             focused: self
                                 .pane_focus_order
                                 .get(&pane.entity_id())
@@ -2096,34 +2194,20 @@ impl SplitlaneApp {
     }
 
     /// Every session's record id and the id of the session that opened it.
-    fn opener_records(&self) -> HashMap<u64, Option<u64>> {
-        self.workspaces
-            .iter()
-            .flat_map(|container| container.threads.iter())
-            .map(|thread| (thread.id, thread.opened_by.as_ref().map(|by| by.id)))
-            .collect()
+    pub(crate) fn opener_records(&self) -> HashMap<u64, Option<u64>> {
+        opener_records_of(
+            self.workspaces
+                .iter()
+                .flat_map(|container| container.threads.iter())
+                .map(|thread| (thread.id, thread.opened_by.as_ref())),
+        )
     }
 
-    /// The session that opened `thread_id` and the one that opened that, as
-    /// far as the records say.
-    fn openers_of(&self, thread_id: u64) -> (Option<u64>, Option<u64>) {
-        let opener_of = |id: u64| {
-            self.thread_by_id(id)
-                .and_then(|thread| thread.opened_by.as_ref())
-                .map(|by| by.id)
-        };
-        let opened_by = opener_of(thread_id);
-        (opened_by, opened_by.and_then(opener_of))
-    }
-
-    /// How deep `thread` sits in its tree of openers ([`PaneCaller::depth`]).
-    fn depth_of(&self, thread: &crate::project::Thread) -> usize {
-        // A session a program outside a pane opened opens none: the count
-        // that bounds such sessions would otherwise bound nothing.
-        if thread.opened_by_script.is_some() {
-            return MAX_OPEN_DEPTH;
-        }
-        depth_in_tree(thread.id, &self.opener_records())
+    /// The session that opened `thread_id`, and the ones above that one,
+    /// nearest first, as far as the records say.
+    fn openers_of(&self, thread_id: u64) -> (Option<u64>, Vec<u64>) {
+        let mut above = openers_above(thread_id, &self.opener_records()).into_iter();
+        (above.next(), above.collect())
     }
 
     /// How many sessions of `thread_id`'s tree of openers still have a
@@ -2423,6 +2507,7 @@ impl SplitlaneApp {
             Caller::Pane(pane) => Some(splitlane_config::schema::OpenedBy {
                 id: pane.thread_id,
                 title: pane.title.clone(),
+                above: Vec::new(),
             }),
             Caller::Outside | Caller::Keyholder { .. } => None,
         };
@@ -2635,7 +2720,14 @@ impl SplitlaneApp {
                 self.await_prompt_collected(thread_id, view, stashed, text, from_opener, cx);
             }
             None => {
-                self.schedule_opening_prompt(thread_id, view, text, submit, from_opener, cx);
+                self.schedule_opening_prompt(
+                    thread_id,
+                    view,
+                    text,
+                    submit,
+                    TextFrom::opener_or_program(from_opener),
+                    cx,
+                );
             }
         }
     }
@@ -2678,7 +2770,7 @@ impl SplitlaneApp {
                                 &terminal,
                                 text,
                                 true,
-                                from_opener,
+                                TextFrom::opener_or_program(from_opener),
                                 cx,
                             );
                         })
@@ -2768,7 +2860,7 @@ impl SplitlaneApp {
         terminal: &Entity<TerminalView>,
         text: String,
         submit: bool,
-        from_opener: bool,
+        from: TextFrom,
         cx: &mut Context<Self>,
     ) {
         use crate::rail_state::{NotWritten, OpeningPrompt};
@@ -2865,32 +2957,45 @@ impl SplitlaneApp {
                 }
                 let written = cx.update(|cx| {
                     let Some(terminal) = weak.upgrade() else {
-                        return false;
+                        return Err(NotWritten::NoPaste);
                     };
                     let view = terminal.read(cx);
+                    // A message is not added to a line the person is typing.
+                    if from == TextFrom::Peer && view.keyboard_draft {
+                        return Err(NotWritten::Waiting);
+                    }
                     // Outside a paste every newline is an Enter, and the text
                     // would be submitted in pieces. Not writing it is the
                     // smaller harm: the session is there and can be sent to.
                     if (text.contains('\n') || text.contains('\r'))
                         && !view.bracketed_paste_enabled()
                     {
-                        return false;
+                        return Err(NotWritten::NoPaste);
                     }
                     view.inject_text(&text);
-                    true
+                    Ok(())
                 });
-                if !written {
-                    give_up(NotWritten::NoPaste, &delivery, cx);
+                if let Err(because) = written {
+                    give_up(because, &delivery, cx);
                     return None;
                 }
                 let _ = cx.update(|cx| {
                     this.update(cx, |app, cx| {
-                        if from_opener {
+                        if from == TextFrom::Opener {
                             app.note_opener_wrote(thread_id, cx);
                         }
                         let mut became = OpeningPrompt::Written;
                         if submit && let Some(terminal) = weak.upgrade() {
-                            Self::schedule_deferred_submit(&terminal, submit_floor, cx);
+                            Self::schedule_deferred_submit(
+                                &terminal,
+                                submit_floor,
+                                Some(SessionEnter {
+                                    thread_id,
+                                    message: from == TextFrom::Peer,
+                                    opening: true,
+                                }),
+                                cx,
+                            );
                             became = OpeningPrompt::Submitted;
                         }
                         app.journal_prompt(thread_id, became.wire_str(), None, &delivery);
@@ -2958,6 +3063,42 @@ impl SplitlaneApp {
                         .is_some_and(|flow| flow.agent_found),
                 )
         })
+    }
+
+    /// Whether the Enter that follows a text into a session may still be
+    /// pressed. It comes a moment after the text, and in that moment the
+    /// session can have put a question to a person, or its agent can have
+    /// gone: the Enter would answer the one, or run the text in the shell
+    /// left by the other. After a message, a person can also have begun to
+    /// type: there was nothing of theirs on the line when it was written.
+    pub(crate) fn takes_the_enter(
+        &self,
+        SessionEnter {
+            thread_id, message, ..
+        }: SessionEnter,
+        terminal: &Entity<TerminalView>,
+        cx: &App,
+    ) -> bool {
+        let person_is_typing = message && terminal.read(cx).keyboard_draft;
+        let asks_a_person = self
+            .rail_snapshot_for(terminal, Some(thread_id), cx)
+            .is_some_and(|rail| rail.status == crate::project::ThreadStatus::WaitingForInput);
+        !(person_is_typing || asks_a_person || self.agent_left_pane(thread_id))
+    }
+
+    /// Note that such an Enter was not pressed. A first prompt it belonged to
+    /// was written down as submitted, and is on the input line instead.
+    pub(crate) fn enter_withheld(&mut self, enter: SessionEnter) {
+        use crate::rail_state::OpeningPrompt;
+        let thread_id = enter.thread_id;
+        log::info!(
+            "a text was written into surface record {thread_id} and its Enter was not pressed: \
+             the session began waiting for a person, a person began typing, or its agent left"
+        );
+        self.journal("enter_withheld", thread_id, serde_json::json!({}));
+        if enter.opening {
+            self.note_opening_prompt(thread_id, OpeningPrompt::Written);
+        }
     }
 
     /// One look at a session an opening prompt is waiting to be written to.
@@ -3085,16 +3226,17 @@ mod tests {
 
     /// Session 3: one a person opened, or (`opened`) one a session opened.
     fn pane(opened: bool) -> Caller {
-        pane_at(3, usize::from(opened))
+        pane_of(3, opened)
     }
 
-    fn pane_at(thread_id: u64, depth: usize) -> Caller {
+    fn pane_of(thread_id: u64, opened: bool) -> Caller {
         Caller::Pane(PaneCaller {
             surface_id: 7,
             thread_id,
             ws_idx: 0,
             title: "lead".to_string(),
-            depth,
+            opened,
+            by_script: false,
         })
     }
 
@@ -3174,17 +3316,21 @@ mod tests {
         let own = WriteTarget {
             thread_id: Some(9),
             opened_by: None,
-            grand_opener: None,
+            higher_openers: Vec::new(),
             waiting: false,
+            takes_messages: false,
             drive: Drive::NotOffered,
         };
         let another = WriteTarget {
             thread_id: Some(10),
-            ..own
+            ..own.clone()
         };
-        assert_eq!(may_write(&holder, own, false), Ok(WriteLeave::Keyholder));
         assert_eq!(
-            may_interrupt(&holder, own, false),
+            may_write(&holder, own.clone(), false),
+            Ok(WriteLeave::Keyholder)
+        );
+        assert_eq!(
+            may_interrupt(&holder, own.clone(), false),
             Ok(WriteLeave::Keyholder)
         );
         assert_eq!(
@@ -3208,7 +3354,7 @@ mod tests {
             thread_id,
             ws_idx: 0,
             opened_by: None,
-            grand_opener: None,
+            higher_openers: Vec::new(),
             turn_in_flight,
             unseen_by_person,
         };
@@ -3300,7 +3446,7 @@ mod tests {
     }
 
     #[test]
-    fn the_ninth_session_is_refused() {
+    fn a_session_past_the_ceiling_is_refused() {
         assert_eq!(
             may_open(
                 &pane(false),
@@ -3313,28 +3459,34 @@ mod tests {
         );
     }
 
-    /// Depth two is the floor. The variables do not lift it: they are for a
-    /// caller outside a pane, and this one is in one.
+    /// The variables do not lift it: they are for a caller outside a pane,
+    /// and this one is in one.
     #[test]
-    fn a_session_two_levels_down_opens_none() {
+    fn a_session_a_script_opened_opens_none() {
         let all = LaunchGates {
             orchestration: true,
             scripting: true,
         };
-        assert_eq!(
-            may_open(&pane_at(3, MAX_OPEN_DEPTH), 0, NO_GATES, false, NO_SCRIPTS),
-            Err(Refusal::OpenedSessionCannotOpen)
-        );
-        assert_eq!(
-            may_open(&pane_at(3, MAX_OPEN_DEPTH), 0, all, false, NO_SCRIPTS),
-            Err(Refusal::OpenedSessionCannotOpen)
-        );
+        let by_script = Caller::Pane(PaneCaller {
+            surface_id: 3,
+            thread_id: 3,
+            ws_idx: 0,
+            title: "nightly".to_string(),
+            opened: true,
+            by_script: true,
+        });
+        for gates in [NO_GATES, all] {
+            assert_eq!(
+                may_open(&by_script, 0, gates, false, NO_SCRIPTS),
+                Err(Refusal::OpenedSessionCannotOpen)
+            );
+        }
     }
 
     /// A session a session opened opens sessions of its own, bounded by the
     /// same count as its opener.
     #[test]
-    fn a_session_one_level_down_opens_sessions() {
+    fn an_opened_session_opens_sessions() {
         assert_eq!(
             may_open(&pane(true), 0, NO_GATES, false, NO_SCRIPTS),
             Ok(())
@@ -3367,90 +3519,118 @@ mod tests {
     }
 
     #[test]
-    fn depth_is_read_down_the_chain_of_openers() {
+    fn the_openers_above_are_read_to_the_top() {
         let records = tree();
-        assert_eq!(depth_in_tree(1, &records), 0);
-        assert_eq!(depth_in_tree(2, &records), 1);
-        assert_eq!(depth_in_tree(4, &records), 2);
-        // Deeper than the rules allow, as a file could say: as deep as allowed.
-        assert_eq!(depth_in_tree(6, &records), MAX_OPEN_DEPTH);
-        // An opener whose record is gone: the tree is not known.
-        let orphan = HashMap::from([(7, Some(99))]);
-        assert_eq!(depth_in_tree(7, &orphan), MAX_OPEN_DEPTH);
+        assert_eq!(openers_above(1, &records), Vec::<u64>::new());
+        assert_eq!(openers_above(6, &records), vec![4, 2, 1]);
+        // An opener whose record is gone is still the top of its tree, so
+        // the sessions it opened go on sharing one budget.
+        let orphans = HashMap::from([(7, Some(99)), (8, Some(99)), (9, Some(8))]);
+        assert_eq!(openers_above(9, &orphans), vec![8, 99]);
+        assert_eq!(sessions_in_tree(7, &orphans, |_| true), 3);
+        // Closed in the middle of a tree, a session leaves what stood above
+        // it with those it opened: 1 opened 2, 2 opened 3 and closed.
+        let left = splitlane_config::schema::OpenedBy {
+            id: 2,
+            title: "closed".to_string(),
+            above: vec![1],
+        };
+        let by_three = splitlane_config::schema::OpenedBy {
+            id: 3,
+            title: "open".to_string(),
+            above: Vec::new(),
+        };
+        let records =
+            opener_records_of([(1, None), (3, Some(&left)), (4, Some(&by_three))].into_iter());
+        assert_eq!(openers_above(4, &records), vec![3, 2, 1]);
+        for asker in [1, 3, 4] {
+            let running = |id| id != 2;
+            assert_eq!(
+                sessions_in_tree(asker, &records, running),
+                2,
+                "asked by {asker}"
+            );
+        }
         // A cycle in a file does not loop.
         let cycle = HashMap::from([(8, Some(9)), (9, Some(8))]);
-        assert_eq!(depth_in_tree(8, &cycle), MAX_OPEN_DEPTH);
+        assert_eq!(openers_above(8, &cycle), vec![9]);
+        let own = HashMap::from([(8, Some(8))]);
+        assert_eq!(openers_above(8, &own), Vec::<u64>::new());
     }
 
-    /// The tree spends from one budget, whichever level asks: the ninth
-    /// session under a person's session is refused at depth one as at zero.
+    /// The tree spends from one budget, whichever level asks.
     #[test]
     fn the_tree_shares_one_budget() {
-        let mut records = HashMap::from([(1, None), (2, Some(1)), (20, None), (21, Some(20))]);
-        // 1 opened 2 and three more; 2 opened four of its own.
-        for id in 30..33 {
-            records.insert(id, Some(1));
-        }
-        for id in 40..44 {
-            records.insert(id, Some(2));
-        }
+        // 1 opened 2, 2 opened 3, and so on: a chain that fills the budget.
+        let last = 1 + MAX_OPENED_SESSIONS as u64;
+        let mut records: HashMap<u64, Option<u64>> =
+            (2..=last).map(|id| (id, Some(id - 1))).collect();
+        records.insert(1, None);
+        records.insert(200, None);
+        records.insert(201, Some(200));
         let running = |_| true;
-        assert_eq!(sessions_in_tree(1, &records, running), 8);
-        assert_eq!(sessions_in_tree(2, &records, running), 8);
-        // Another person's tree is counted apart.
-        assert_eq!(sessions_in_tree(20, &records, running), 1);
-        // What has stopped holds no place.
-        assert_eq!(sessions_in_tree(2, &records, |id| id != 43), 7);
-
-        let lead = pane_at(1, 0);
-        let child = pane_at(2, 1);
-        for caller in [&lead, &child] {
-            let open = sessions_in_tree(1, &records, running);
+        for (id, opened) in [(1, false), (2, true), (last, true)] {
+            let open = sessions_in_tree(id, &records, running);
+            assert_eq!(open, MAX_OPENED_SESSIONS);
             assert_eq!(
-                may_open(caller, open, NO_GATES, false, NO_SCRIPTS),
+                may_open(&pane_of(id, opened), open, NO_GATES, false, NO_SCRIPTS),
                 Err(Refusal::WorkerCeiling)
             );
         }
-        records.remove(&43);
-        let open = sessions_in_tree(2, &records, running);
-        assert_eq!(may_open(&child, open, NO_GATES, false, NO_SCRIPTS), Ok(()));
+        // Another person's tree is counted apart.
+        assert_eq!(sessions_in_tree(200, &records, running), 1);
+        // What has stopped holds no place, at any depth.
+        let open = sessions_in_tree(last, &records, |id| id != 5);
+        assert_eq!(open, MAX_OPENED_SESSIONS - 1);
+        assert_eq!(
+            may_open(&pane_of(last, true), open, NO_GATES, false, NO_SCRIPTS),
+            Ok(())
+        );
     }
 
     /// The opener of a session that opened others reaches all of them: it
-    /// writes into, stops, moves and closes its grandchildren.
+    /// writes into, stops, moves and closes everything under it.
     #[test]
     fn a_session_reaches_the_sessions_its_sessions_opened() {
         let records = tree();
-        let (opened_by, grand_opener) = (Some(2), records[&2]);
-        assert_eq!(grand_opener, Some(1));
+        let above = openers_above(6, &records);
+        let (opened_by, higher_openers) = (Some(above[0]), above[1..].to_vec());
+        assert_eq!((opened_by, &higher_openers), (Some(4), &vec![2, 1]));
         let grandchild = WriteTarget {
-            thread_id: Some(4),
+            thread_id: Some(6),
             opened_by,
-            grand_opener,
+            higher_openers: higher_openers.clone(),
             waiting: false,
+            takes_messages: false,
             drive: Drive::NotOffered,
         };
-        let lead = pane_at(1, 0);
-        assert_eq!(may_write(&lead, grandchild, false), Ok(WriteLeave::Opener));
+        let lead = pane_of(1, false);
         assert_eq!(
-            may_interrupt(&lead, grandchild, false),
+            may_write(&lead, grandchild.clone(), false),
             Ok(WriteLeave::Opener)
         );
-        assert_eq!(may_arrange(&lead, grandchild, NO_GATES), Ok(()));
+        assert_eq!(
+            may_interrupt(&lead, grandchild.clone(), false),
+            Ok(WriteLeave::Opener)
+        );
+        assert_eq!(may_arrange(&lead, grandchild.clone(), NO_GATES), Ok(()));
         let close = CloseTarget {
-            thread_id: 4,
+            thread_id: 6,
             ws_idx: 0,
             opened_by,
-            grand_opener,
+            higher_openers: higher_openers.clone(),
             turn_in_flight: false,
             unseen_by_person: false,
         };
-        assert_eq!(may_close(&lead, close, NO_GATES, false), Ok(()));
+        assert_eq!(may_close(&lead, close.clone(), NO_GATES, false), Ok(()));
         // Its direct opener reaches it too.
-        assert_eq!(may_close(&pane_at(2, 1), close, NO_GATES, false), Ok(()));
+        assert_eq!(
+            may_close(&pane_of(2, true), close.clone(), NO_GATES, false),
+            Ok(())
+        );
         // Not a session of another tree.
         assert_eq!(
-            may_close(&pane_at(20, 0), close, NO_GATES, false),
+            may_close(&pane_of(20, false), close.clone(), NO_GATES, false),
             Err(Refusal::NotYours)
         );
 
@@ -3458,9 +3638,9 @@ mod tests {
         let panes = [
             facts(10, None, 1),
             PaneFacts {
-                thread_id: Some(4),
+                thread_id: Some(6),
                 opened_by,
-                grand_opener,
+                higher_openers,
                 focused: 2,
             },
         ];
@@ -3470,43 +3650,44 @@ mod tests {
     /// A session reaches down its own branch and never up or across.
     #[test]
     fn a_session_does_not_reach_its_opener_or_the_sessions_beside_it() {
-        let child = pane_at(2, 1);
-        let close = |thread_id, opened_by, grand_opener| CloseTarget {
+        let child = pane_of(2, true);
+        let close = |thread_id, opened_by| CloseTarget {
             thread_id,
             ws_idx: 0,
             opened_by,
-            grand_opener,
+            higher_openers: Vec::new(),
             turn_in_flight: false,
             unseen_by_person: false,
         };
         // Its opener, a person's session.
         assert_eq!(
-            may_close(&child, close(1, None, None), NO_GATES, false),
+            may_close(&child, close(1, None), NO_GATES, false),
             Err(Refusal::NotYours)
         );
         // A sibling, which their common opener opened.
         assert_eq!(
-            may_close(&child, close(3, Some(1), None), NO_GATES, false),
+            may_close(&child, close(3, Some(1)), NO_GATES, false),
             Err(Refusal::NotYours)
         );
         let sibling = WriteTarget {
             thread_id: Some(3),
             opened_by: Some(1),
-            grand_opener: None,
+            higher_openers: Vec::new(),
             waiting: false,
+            takes_messages: false,
             drive: Drive::NotOffered,
         };
         assert_eq!(
-            may_write(&child, sibling, false),
+            may_write(&child, sibling.clone(), false),
             Err(WriteDenied::Refused(Refusal::NotYours))
         );
         assert_eq!(
-            may_arrange(&child, sibling, NO_GATES),
+            may_arrange(&child, sibling.clone(), NO_GATES),
             Err(Refusal::NotYours)
         );
         // A grandchild does not reach up to the top of its tree either.
         assert_eq!(
-            may_close(&pane_at(4, 2), close(1, None, None), NO_GATES, false),
+            may_close(&pane_of(4, true), close(1, None), NO_GATES, false),
             Err(Refusal::NotYours)
         );
     }
@@ -3713,15 +3894,17 @@ mod tests {
     const MINE: WriteTarget = WriteTarget {
         thread_id: Some(9),
         opened_by: Some(3),
-        grand_opener: None,
+        higher_openers: Vec::new(),
         waiting: false,
+        takes_messages: false,
         drive: Drive::NotOffered,
     };
     const A_PERSONS: WriteTarget = WriteTarget {
         thread_id: Some(10),
         opened_by: None,
-        grand_opener: None,
+        higher_openers: Vec::new(),
         waiting: false,
+        takes_messages: false,
         drive: Drive::NotOffered,
     };
 
@@ -3741,7 +3924,7 @@ mod tests {
         // Opened by some other session.
         let anothers = WriteTarget {
             opened_by: Some(77),
-            grand_opener: None,
+            higher_openers: Vec::new(),
             ..MINE
         };
         assert_eq!(
@@ -3752,13 +3935,83 @@ mod tests {
         let opener = WriteTarget {
             thread_id: Some(1),
             opened_by: None,
-            grand_opener: None,
+            higher_openers: Vec::new(),
             waiting: false,
+            takes_messages: false,
             drive: Drive::NotOffered,
         };
         assert_eq!(
             may_write(&pane(true), opener, false),
             Err(WriteDenied::Refused(Refusal::NotYours))
+        );
+    }
+
+    fn takes_messages(target: WriteTarget) -> WriteTarget {
+        WriteTarget {
+            takes_messages: true,
+            ..target
+        }
+    }
+
+    /// Up, across and into a person's own: nobody is asked.
+    #[test]
+    fn a_session_messages_any_that_takes_messages() {
+        let sibling = WriteTarget {
+            opened_by: Some(77),
+            ..MINE
+        };
+        for target in [A_PERSONS, persons(Drive::NotAsked), sibling] {
+            for caller in [pane(false), pane(true)] {
+                assert_eq!(
+                    may_write(&caller, takes_messages(target.clone()), false),
+                    Ok(WriteLeave::Peer)
+                );
+            }
+        }
+        // What it opened is still its own: the end of that turn is its news.
+        assert_eq!(
+            may_write(&pane(false), takes_messages(MINE), false),
+            Ok(WriteLeave::Opener)
+        );
+    }
+
+    #[test]
+    fn a_message_goes_neither_past_a_question_nor_past_a_no() {
+        let waiting = WriteTarget {
+            waiting: true,
+            ..takes_messages(A_PERSONS)
+        };
+        assert_eq!(
+            may_write(&pane(false), waiting.clone(), false),
+            Err(WriteDenied::Refused(Refusal::Waiting))
+        );
+        let declined = takes_messages(persons(Drive::Standing(Standing::Declined)));
+        assert_eq!(
+            may_write(&pane(false), declined, false),
+            Err(WriteDenied::Refused(Refusal::PersonDeclined))
+        );
+        // A program outside every pane is no session.
+        assert_eq!(
+            may_write(&Caller::Outside, takes_messages(A_PERSONS), false),
+            Err(WriteDenied::GateClosed)
+        );
+    }
+
+    /// A key can stop a turn, so being open to messages does not cover it.
+    #[test]
+    fn being_open_to_messages_opens_no_keys() {
+        let open = takes_messages(persons(Drive::NotAsked));
+        assert_eq!(
+            may_interrupt(&pane(false), open.clone(), false),
+            Err(WriteDenied::AskPerson)
+        );
+        assert_eq!(
+            may_write(&pane(false), open.for_a_key(), false),
+            Err(WriteDenied::AskPerson)
+        );
+        assert_eq!(
+            may_arrange(&pane(false), takes_messages(A_PERSONS), NO_GATES),
+            Err(Refusal::NotYours)
         );
     }
 
@@ -3775,11 +4028,11 @@ mod tests {
         };
         for gate_open in [false, true] {
             assert_eq!(
-                may_write(&pane(false), mine_waiting, gate_open),
+                may_write(&pane(false), mine_waiting.clone(), gate_open),
                 Err(WriteDenied::Refused(Refusal::Waiting))
             );
             assert_eq!(
-                may_write(&pane(false), persons_waiting, gate_open),
+                may_write(&pane(false), persons_waiting.clone(), gate_open),
                 Err(WriteDenied::Refused(Refusal::Waiting))
             );
         }
@@ -3803,7 +4056,7 @@ mod tests {
             ..A_PERSONS
         };
         assert_eq!(
-            may_write(&Caller::Outside, waiting, true),
+            may_write(&Caller::Outside, waiting.clone(), true),
             Ok(WriteLeave::LaunchVariable)
         );
         assert_eq!(
@@ -3817,16 +4070,17 @@ mod tests {
         let itself = WriteTarget {
             thread_id: Some(3),
             opened_by: None,
-            grand_opener: None,
+            higher_openers: Vec::new(),
             waiting: false,
+            takes_messages: false,
             drive: Drive::NotOffered,
         };
         assert_eq!(
-            may_write(&pane(false), itself, false),
+            may_write(&pane(false), itself.clone(), false),
             Err(WriteDenied::Refused(Refusal::Itself))
         );
         assert_eq!(
-            may_write(&pane(false), itself, true),
+            may_write(&pane(false), itself.clone(), true),
             Ok(WriteLeave::LaunchVariable)
         );
     }
@@ -3879,11 +4133,11 @@ mod tests {
                 ..persons(drive)
             };
             assert_eq!(
-                may_write(&pane(false), waiting, false),
+                may_write(&pane(false), waiting.clone(), false),
                 Err(WriteDenied::Refused(Refusal::Waiting))
             );
             assert_eq!(
-                may_interrupt(&pane(false), waiting, false),
+                may_interrupt(&pane(false), waiting.clone(), false),
                 Err(WriteDenied::Refused(Refusal::Waiting))
             );
         }
@@ -3972,7 +4226,7 @@ mod tests {
         };
         for gate_open in [false, true] {
             assert_eq!(
-                may_interrupt(&pane(false), mine_waiting, gate_open),
+                may_interrupt(&pane(false), mine_waiting.clone(), gate_open),
                 Err(WriteDenied::Refused(Refusal::Waiting))
             );
         }
@@ -3985,13 +4239,14 @@ mod tests {
         let itself = WriteTarget {
             thread_id: Some(3),
             opened_by: None,
-            grand_opener: None,
+            higher_openers: Vec::new(),
             waiting: false,
+            takes_messages: false,
             drive: Drive::NotOffered,
         };
         for gate_open in [false, true] {
             assert_eq!(
-                may_interrupt(&pane(false), itself, gate_open),
+                may_interrupt(&pane(false), itself.clone(), gate_open),
                 Err(WriteDenied::Refused(Refusal::Itself))
             );
         }
@@ -4017,12 +4272,13 @@ mod tests {
         let itself = WriteTarget {
             thread_id: Some(3),
             opened_by: None,
-            grand_opener: None,
+            higher_openers: Vec::new(),
             waiting: false,
+            takes_messages: false,
             drive: Drive::NotOffered,
         };
         assert_eq!(
-            may_arrange(&pane(false), itself, NO_GATES),
+            may_arrange(&pane(false), itself.clone(), NO_GATES),
             Err(Refusal::Itself)
         );
         // Moving a session types nothing into it, so a question on its screen
@@ -4031,7 +4287,7 @@ mod tests {
             waiting: true,
             ..MINE
         };
-        assert_eq!(may_arrange(&pane(false), waiting, NO_GATES), Ok(()));
+        assert_eq!(may_arrange(&pane(false), waiting.clone(), NO_GATES), Ok(()));
     }
 
     #[test]
@@ -4049,12 +4305,13 @@ mod tests {
         let itself = WriteTarget {
             thread_id: Some(3),
             opened_by: None,
-            grand_opener: None,
+            higher_openers: Vec::new(),
             waiting: false,
+            takes_messages: false,
             drive: Drive::NotOffered,
         };
         assert_eq!(
-            may_park(&pane(false), itself, NO_GATES, true),
+            may_park(&pane(false), itself.clone(), NO_GATES, true),
             Err(Refusal::Itself)
         );
         // A caller outside a pane still goes by the launch variable.
@@ -4093,7 +4350,7 @@ mod tests {
         thread_id: 9,
         ws_idx: 0,
         opened_by: Some(3),
-        grand_opener: None,
+        higher_openers: Vec::new(),
         turn_in_flight: false,
         unseen_by_person: false,
     };
@@ -4238,12 +4495,12 @@ mod tests {
         let itself = CloseTarget {
             thread_id: 3,
             opened_by: None,
-            grand_opener: None,
+            higher_openers: Vec::new(),
             ..MINE_IDLE
         };
         for stop_turn in [false, true] {
             assert_eq!(
-                may_close(&pane(false), itself, ALL_GATES, stop_turn),
+                may_close(&pane(false), itself.clone(), ALL_GATES, stop_turn),
                 Err(Refusal::Itself)
             );
         }
@@ -4267,19 +4524,19 @@ mod tests {
     fn a_session_a_person_opened_is_never_closed_by_a_session() {
         let persons = CloseTarget {
             opened_by: None,
-            grand_opener: None,
+            higher_openers: Vec::new(),
             ..MINE_IDLE
         };
         let anothers = CloseTarget {
             opened_by: Some(77),
-            grand_opener: None,
+            higher_openers: Vec::new(),
             ..MINE_IDLE
         };
         for target in [persons, anothers] {
             for gates in [NO_GATES, ALL_GATES] {
                 for stop_turn in [false, true] {
                     assert_eq!(
-                        may_close(&pane(false), target, gates, stop_turn),
+                        may_close(&pane(false), target.clone(), gates, stop_turn),
                         Err(Refusal::NotYours)
                     );
                 }
@@ -4296,10 +4553,13 @@ mod tests {
             ..MINE_IDLE
         };
         assert_eq!(
-            may_close(&pane(false), busy, NO_GATES, false),
+            may_close(&pane(false), busy.clone(), NO_GATES, false),
             Err(Refusal::TurnInFlight)
         );
-        assert_eq!(may_close(&pane(false), busy, NO_GATES, true), Ok(()));
+        assert_eq!(
+            may_close(&pane(false), busy.clone(), NO_GATES, true),
+            Ok(())
+        );
     }
 
     /// A person's unread answer does not hold a session the opener opened:
@@ -4313,15 +4573,18 @@ mod tests {
             unseen_by_person: true,
             ..MINE_IDLE
         };
-        assert_eq!(may_close(&pane(false), unseen, NO_GATES, false), Ok(()));
+        assert_eq!(
+            may_close(&pane(false), unseen.clone(), NO_GATES, false),
+            Ok(())
+        );
         // A person's own script, let in at launch, is the person's hand.
         assert_eq!(
-            may_close(&Caller::Outside, unseen, ALL_GATES, false),
+            may_close(&Caller::Outside, unseen.clone(), ALL_GATES, false),
             Ok(())
         );
         let anothers = CloseTarget {
             opened_by: Some(77),
-            grand_opener: None,
+            higher_openers: Vec::new(),
             ..unseen
         };
         assert_eq!(
@@ -4330,11 +4593,11 @@ mod tests {
         );
         let persons = CloseTarget {
             opened_by: None,
-            grand_opener: None,
+            higher_openers: Vec::new(),
             ..unseen
         };
         assert_eq!(
-            may_close(&pane(false), persons, ALL_GATES, true),
+            may_close(&pane(false), persons.clone(), ALL_GATES, true),
             Err(Refusal::NotYours)
         );
         let busy = CloseTarget {
@@ -4342,25 +4605,28 @@ mod tests {
             ..unseen
         };
         assert_eq!(
-            may_close(&pane(false), busy, NO_GATES, false),
+            may_close(&pane(false), busy.clone(), NO_GATES, false),
             Err(Refusal::TurnInFlight)
         );
-        assert_eq!(may_close(&pane(false), busy, NO_GATES, true), Ok(()));
+        assert_eq!(
+            may_close(&pane(false), busy.clone(), NO_GATES, true),
+            Ok(())
+        );
     }
 
     #[test]
     fn a_script_outside_a_pane_closes_by_the_launch_variable() {
         let persons = CloseTarget {
             opened_by: None,
-            grand_opener: None,
+            higher_openers: Vec::new(),
             ..MINE_IDLE
         };
         assert_eq!(
-            may_close(&Caller::Outside, persons, NO_GATES, false),
+            may_close(&Caller::Outside, persons.clone(), NO_GATES, false),
             Err(Refusal::NotFromAPane)
         );
         assert_eq!(
-            may_close(&Caller::Outside, persons, ALL_GATES, false),
+            may_close(&Caller::Outside, persons.clone(), ALL_GATES, false),
             Ok(())
         );
         let busy = CloseTarget {
@@ -4368,7 +4634,7 @@ mod tests {
             ..persons
         };
         assert_eq!(
-            may_close(&Caller::Outside, busy, ALL_GATES, false),
+            may_close(&Caller::Outside, busy.clone(), ALL_GATES, false),
             Err(Refusal::TurnInFlight)
         );
     }
@@ -4377,7 +4643,7 @@ mod tests {
         PaneFacts {
             thread_id: Some(thread_id),
             opened_by,
-            grand_opener: None,
+            higher_openers: Vec::new(),
             focused,
         }
     }
@@ -4403,7 +4669,7 @@ mod tests {
         let empty = PaneFacts {
             thread_id: None,
             opened_by: None,
-            grand_opener: None,
+            higher_openers: Vec::new(),
             focused: 0,
         };
         let panes = [

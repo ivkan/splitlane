@@ -1008,15 +1008,15 @@ missing convenience, not a wrong project.
 **The rule.** An agent in a pane may open agent sessions (`surface.add_agent`,
 `splitlane add`) with nothing switched on, and what it opens is its own: the
 record of each carries `opened_by`, the id and name of the session that opened
-it. Three limits come with that, all checked on the server:
+it. These limits come with that, all checked on the server:
 
-- a session a person opened is at depth zero, one it opened at depth one,
-  and one that one opened at depth two; a session at depth two opens none;
-- a session a person opened and everything under it have at most eight
-  running at a time between them;
-- a session reaches down its own branch: it writes into, stops, moves and
-  closes what it opened and what those opened, never its opener or the
-  sessions beside it;
+- a session a person opened has at most 24 running under it at a time, at all
+  levels together; how deep the levels go is not limited;
+- a session reaches down its own branch: it stops, moves and closes what it
+  opened and everything under that, never its opener or the sessions beside
+  it;
+- text is the exception: it may be sent to any agent session, under rules of
+  its own ("Sessions message each other", below);
 - a caller that is in no pane is not covered by any of this, and is let in by
   the variables the app was launched with, as before.
 
@@ -1047,48 +1047,47 @@ with the same rights as the file that asked for it. So it reset on every
 launch, and orchestration, which needed it, did not survive a restart.
 
 Narrowing the right removes the need to remember anything. A session that can
-only reach what it opened gains nothing it did not already have: an agent can
+only stop, move and close what it opened gains nothing it did not already have: an agent can
 start a second agent by typing its name into its own shell. Doing it through
 the app makes the second one a row in the rail, counts it against a limit, and
 records where it came from. The harm a forged request could do is the harm the
 agent could do anyway, so no confirmation stands in front of it.
 
-**Why depth is two and the count is eight, shared.** Both bound the same
-failure: an agent in a loop that opens sessions. Depth one was the first
-rule, and it was stricter than that failure needs. A session handed a large
-piece of work could not split it further, and sessions opened this way did
-hit the refusal and fell back to doing everything in one. Lead sessions,
-meanwhile, never came near eight at once - four was the most seen. So the
-depth went to two, and what keeps the loop bounded is that the count did not
-multiply with it: a session at depth one opening sessions spends from the
-same eight as the session a person opened, and the tree under one person's
-session never runs more than eight (`orchestration::sessions_in_tree`).
-Without that, eight per opener at depth two would be eight times eight. The
-depth still has a floor, because a budget alone would let a chain eight deep
-form, each link waiting on the next, and nobody reading the rail follows
-that. Eight is as many rows as a person keeps track of under one opener;
-every Claude Code session opened this way also draws on the same usage
-window as the one that opened it.
+**Why the count is shared, and depth is free.** What has to be bounded is an
+agent in a loop that opens sessions. Depth was the first bound, one level and
+then two, and both were stricter than that failure needs: a session handed a
+large piece of work could not split it further, and sessions opened this way
+did hit the refusal and fell back to doing everything in one. The count alone
+bounds the loop as long as it does not multiply with depth, and it does not: a
+session at any level spends from the same 24 as the session a person opened
+(`orchestration::sessions_in_tree`). A chain of 24, each waiting on the next,
+is possible and unhelpful, and it is still 24. The count went from eight to 24
+for the same reason depth went: a tree several levels deep spends places on
+the sessions that only hand work on. It stays a number and not a setting,
+because the person it protects is the one who did not expect the loop.
 
-The depth is read from the chain of `opened_by` records, not stored: the
+The tree is read from the chain of `opened_by` records, not stored: the
 records are already what says who opened what, and a second field could
-disagree with them. A chain that cannot be followed to the top - an opener
-whose record is gone, or a file that says something the rules never allow -
-counts as the deepest there is. Such a session has no tree whose budget its
-sessions could be counted against, so it is the one place where letting it
-open would let the count go unbounded.
+disagree with them. Closing a session in the middle of a tree would break the
+chain: what is under it would fall out of the shared count, and its opener
+could open as many again, over and over. So a closed session leaves the ids
+of those above it with the sessions it opened (`OpenedBy::above`), and the
+chain is read through it (`orchestration::opener_records_of`). A session a script opened opens none: those
+are bounded by a count of their own across the app, which the sessions under
+them would escape.
 
-**An opener reaches the sessions its sessions opened.** The work a session at
-depth one hands down is part of the work it was handed, so the session above
-it answers for that too: it may write into, stop, move and close a session
-its session opened, and give up the pane of one to show its own
+**An opener reaches the sessions its sessions opened.** The work a session
+hands down is part of the work it was handed, so every session above it
+answers for that too: it may write into, stop, move and close anything under
+it, and give up the pane of one to show its own
 (`orchestration::opened_under`). Without that, the person's lead could not
 stop or close what its own work started, and a session at depth one that
 ended without closing its own would leave sessions nobody but the person
 could clean up. The reach goes down only. A session does not reach its
 opener, whose plan it serves and does not set, nor the sessions beside it,
 which were handed other parts of the same work; a key from one into the
-other is an answer given to a question asked in another.
+other is an answer given to a question asked in another. A message is not a
+key: see "Sessions message each other", below.
 
 **Reading is not limited.** `read`, `search`, `status`, `answer`, `ls` and
 `ps` never checked who opened the target: they change nothing in it, and an
@@ -1204,13 +1203,8 @@ intervention in a format this app does not own.
 `surface.send_keystroke` let a session type into the sessions it opened, with
 nothing switched on (`orchestration::may_write`), and into the ones those
 opened. Text sent that way carries the line above; a key carries nothing,
-having nowhere to put it. Into a session of another branch, or its own
-opener, a session does not write: there is no correspondence between
-sessions, only a task handed down. Into
-one a person opened it writes only with that person's leave, which has a
-section of its own below. The case that forced this is the plainest
-complaint about agents sharing a window: a session answering a question that
-was asked in another.
+having nowhere to put it. Into any other agent session it sends text and no
+keys, under the rules of "Sessions message each other", below.
 
 **A session that is waiting for a person is not typed into by any caller in a
 pane.** Not by its opener either, and not when the launch variable is set. The
@@ -1305,7 +1299,7 @@ transcript as itself.
 `not_confirmed` is what is left: the key was written and the run did not end
 as stopped - it finished by itself a moment earlier, or the time ran out.
 
-**A session arranges the panes of what it opened, and no others.** With eight
+**A session arranges the panes of what it opened, and no others.** With more
 sessions and four panes, opening and closing are not enough: a session has to
 be able to free a pane without ending the work in it, and to bring a session
 that has none back onto the screen. `surface.park` does what closing a pane by
@@ -1465,10 +1459,12 @@ and has not been run against a live pipe.
 
 **The rule.** Free access - a switch in Settings -> Agents, backed by the key
 `ai_unrestricted` in `splitlane.json` - is gone. Nothing replaces it as a
-setting. An agent in a pane writes into the sessions it opened, by default
+setting. An agent in a pane types keys into the sessions it opened, by default
 ("A session works through the sessions it opened", above); into a session a
-person opened, an agent writes only after the person was asked and said yes
-("A session a person opened is driven only with their leave", below). A
+person opened, only after the person was asked and said yes ("A session a
+person opened is driven only with their leave", below). Text to an agent
+session is let through more widely ("Sessions message each other", below), and
+never into a shell, which is what this switch opened. A
 person's own script outside a pane is let in by the variables the app is
 launched with, as it always was.
 
@@ -1499,10 +1495,71 @@ opened. The answer to that is not a switch set ahead of time but a question
 put to the person at the moment it matters, for that one session - the next
 section.
 
+## Sessions message each other
+
+**The rule.** An agent in a pane may send text to any agent session, in any
+open project, whoever opened it, and no person is asked
+(`WriteLeave::Peer`). A pane with only a shell in it has no such right: what
+runs there, a build script or a server, was given no task.
+`session_messages: false` turns messages off, and what is left is the older
+arrangement: down its own branch freely, into a person's session with their
+leave, nowhere else.
+
+**What it replaced, and what it costs.** The person used to be asked once for
+each pair. The question protected them from one thing in particular: an agent
+misled by text it read passing that on, as a task, to a session that may do
+more than it can. Nothing here prevents that now. It was accepted because
+sessions working on one thing need to ask each other, and a question put in
+front of every pair was answered yes without reading or stopped the work until
+somebody came. The setting says so where it is turned off, and the changelog
+where it was turned on.
+
+**What still stands in the way**, because each would do harm that is not a
+matter of trust between agents:
+
+- *A session waiting for a person takes nothing.* The text would end in an
+  Enter, and an Enter on a permission question is an answer to it. The Enter
+  follows the text by a moment, so the rail is asked again right before it is
+  pressed (`takes_the_enter`); if a question has come up, the text stays on
+  the input line and is not sent.
+- *Nor does one whose questions cannot be seen* (`RailSource::sees_questions`).
+  The rule above is only as good as the rail's `waiting`. The agents' own
+  files say it for Claude Code and Codex, and hooks for Claude Code, CodeBuddy
+  and OpenCode; other hooks report turns and tools only, and an agent stopped
+  at a question reads as running. For those the person is asked, as before.
+  Codex's `waiting` is inferred from a call left unanswered and comes seconds
+  late, so a message can still land in that gap; the same has always held for
+  an opener writing into its own session.
+- *A line the person has typed and not sent* is not added to and not sent,
+  also when they began typing between the text and its Enter.
+- *A shell is not a session*, and neither is one its agent has left: text
+  there is a command.
+- *A no is a no.* A person who declined a pair is not overruled by the
+  setting for as long as the app remembers it.
+
+**The switch is a preference, not a barrier.** It lives in `splitlane.json`,
+which an agent allowed to edit the person's files can edit too. The off
+position keeps agents that follow their instructions, or were misled in
+passing, from writing across; it does not hold one that sets out to turn it
+back on.
+
+**Text and not keys.** A key can stop a turn or answer a question, and there
+is no line to say who pressed it. So an Enter with no text is refused as a
+key, and control characters are taken out of a message. `key` and `interrupt` go by the opener's
+branch and the person's leave, and so do closing and moving.
+
+**A message does not make its sender the opener.** Text from an opener or a
+driver marks the turn as theirs to hear about, and the person is not told
+when it ends (`note_opener_wrote`). The sender of a message is not told, so
+marking its turn would mean nobody is. The end of the turn goes to whoever
+would have heard of it anyway.
+
 ## A session a person opened is driven only with their leave
 
-**The rule.** When a session writes into an agent session a person opened, in
-its own project, nothing is written and the person is asked: may this session
+**The rule.** This is what holds for keys and for stopping a turn, and for
+text too where a message is not let through (above). When a session writes
+into an agent session a person opened, in its own project, nothing is written
+and the person is asked: may this session
 send messages to that one. The answer is for the pair and lasts until the app
 is quit. With a yes the session writes into it as it does into one it opened -
 text, keys and the key that stops a turn - and the text carries the same line
@@ -1581,7 +1638,7 @@ where the branch would be, and the row of a session another opened says
 waiting or has failed ends with `Opened by ‹name› in ‹project›.`, and the
 first one about a waiting session adds `‹name› can't answer for you.`,
 once per opener while the app runs: it explains why the person is being
-told, and does not need saying for each of eight sessions. It counts as
+told, and does not need saying for each of many sessions. It counts as
 said only when the notification was shown - one held back because the
 session was on screen has told nobody anything. A session in a
 private group says none of this, as it says nothing else.

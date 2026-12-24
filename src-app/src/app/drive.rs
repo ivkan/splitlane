@@ -1,10 +1,10 @@
 //! A session a person opened, driven by another session with the person's
 //! leave.
 //!
-//! A session works through the sessions it opened, and into one a person
-//! opened it does not write. When it tries, the person is asked, once for the
-//! pair, in the asking session's own pane; this is the book of what was asked
-//! and what was answered. The reasoning is in
+//! Keys, a request to stop a turn, and text where sessions do not message each
+//! other freely go into a session a person opened only when the person allows
+//! it. They are asked once for the pair, in the asking session's own pane;
+//! this is the book of what was asked and what was answered. The reasoning is in
 //! `docs/internals/design-decisions.md`, "A session a person opened is driven
 //! only with their leave".
 //!

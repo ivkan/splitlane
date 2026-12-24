@@ -182,17 +182,22 @@ impl SplitlaneApp {
         thread_idx: usize,
         cx: &mut Context<Self>,
     ) -> Result<Thread, OpError> {
-        let project = self
+        let thread_id = self
             .workspaces
-            .get_mut(ws_idx)
-            .ok_or(OpError::ProjectNotFound)?;
-        if thread_idx >= project.threads.len() {
-            return Err(OpError::ThreadNotFound);
-        }
-        let removed = project.threads.remove(thread_idx);
+            .get(ws_idx)
+            .ok_or(OpError::ProjectNotFound)?
+            .threads
+            .get(thread_idx)
+            .ok_or(OpError::ThreadNotFound)?
+            .id;
+        let above = crate::app::orchestration::openers_above(thread_id, &self.opener_records());
+        let removed = self.workspaces[ws_idx].threads.remove(thread_idx);
         // The sessions it opened go on naming it, and from here on the name
         // in their records is the only one there is. It was written when they
-        // were opened, and the session may have been renamed since.
+        // were opened, and the session may have been renamed since. The same
+        // goes for who stood above it: without that, closing a session in the
+        // middle of a tree would cut what is under it loose from the count
+        // the tree shares, and from the sessions that answer for it.
         let last_name = crate::project::clean_sidebar_title(&removed.title)
             .unwrap_or_else(|| removed.title.clone());
         for thread in self
@@ -204,6 +209,7 @@ impl SplitlaneApp {
                 && opened_by.id == removed.id
             {
                 opened_by.title = last_name.clone();
+                opened_by.above = above.clone();
             }
         }
         // A surface showing in a slot has to leave the slot too, or deleting

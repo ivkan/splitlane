@@ -14,6 +14,24 @@ Notable changes to Splitlane are recorded here. The format follows
   with in the last 12 hours: a turn ended in it, or you stayed in it for ten
   seconds. `Active` is the former `Active only`, and a rail that had it on
   still does. `toggle_recent_only` can be given a chord.
+- **Sessions can message each other.** An agent in a pane may `splitlane
+  send` to any agent session in any open project - one you opened, its own
+  opener, a session beside it - and you are no longer asked. The text still
+  begins with a line naming its sender. A session that is waiting for you, or
+  where you have typed something and not sent it, takes no message; an agent
+  that gives Splitlane no signal when it asks you something still needs your
+  leave; and `key`, `interrupt` and `close` reach no further than before.
+  **This is on by default.** An agent misled by something it read can now
+  pass that on to your other sessions. If some of them may do more than
+  others, turn it off: Settings > Agents > Let sessions message each other,
+  or `"session_messages": false`.
+
+### Changed
+
+- **Sessions open sessions at any depth, up to 24 at a time.** It was two
+  levels and eight. The 24 are shared by everything under a session you
+  opened, and an opener can stop, move and close everything under it. A
+  session a script opened still opens none.
 
 ## [0.7.0] - 2026-12-21
 

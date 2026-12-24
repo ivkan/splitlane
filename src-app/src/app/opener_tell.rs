@@ -564,7 +564,17 @@ impl SplitlaneApp {
             let floor = std::time::Duration::from_millis(
                 self.cached_config.resolved_submit_paste_delay_ms(),
             );
-            Self::schedule_deferred_submit(&terminal, floor, cx);
+            Self::schedule_deferred_submit(
+                &terminal,
+                floor,
+                Some(crate::app::orchestration::SessionEnter {
+                    thread_id: opener,
+                    // Written only onto an empty line, like a message.
+                    message: true,
+                    opening: false,
+                }),
+                cx,
+            );
             self.opener_told_at
                 .insert(opener, std::time::Instant::now());
             keep_waiting(self, waiting);

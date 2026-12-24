@@ -282,6 +282,7 @@ pub fn try_parse_and_validate(json: &str) -> Result<SplitlaneConfig, serde_json:
     set_field!(tell_opener);
     set_field!(session_host);
     set_field!(script_sessions);
+    set_field!(session_messages);
     set_field!(on_quit);
     set_field!(codex_drive);
     set_field!(claude_code_button_visible);
@@ -1117,6 +1118,7 @@ mod tests {
             tell_opener: None,
             session_host: None,
             script_sessions: None,
+            session_messages: None,
             on_quit: None,
             codex_drive: None,
             claude_code_button_visible: None,

@@ -243,6 +243,14 @@ pub struct SplitlaneConfig {
     /// with a warn.
     #[serde(default, deserialize_with = "lenient_opt_bool")]
     pub script_sessions: Option<bool>,
+    /// Let an agent session send text to any other. `Some(true)` / `None`
+    /// (the default): a session in a pane may message every agent session
+    /// whose questions Splitlane can see, in any open project, and the person
+    /// is not asked. `Some(false)`: it writes only into the sessions under
+    /// it, and into one a person opened with their leave. A non-boolean value
+    /// resolves to `None` (on) with a warn.
+    #[serde(default, deserialize_with = "lenient_opt_bool")]
+    pub session_messages: Option<bool>,
     /// What `Quit` and the window's close button do while agent sessions are
     /// open: `"keep"` leaves them working and puts the window away, `"stop"`
     /// ends the app and them with it, `"ask"` asks each time. `None` is the
@@ -579,6 +587,12 @@ impl SplitlaneConfig {
     /// an explicit `false` turns it off.
     pub fn script_sessions_enabled(&self) -> bool {
         self.script_sessions.unwrap_or(true)
+    }
+
+    /// Whether agent sessions may message each other. Default ON: only an
+    /// explicit `false` turns it off.
+    pub fn session_messages_enabled(&self) -> bool {
+        self.session_messages.unwrap_or(true)
     }
 
     /// What leaving the app does to the agent sessions that are open.
@@ -2037,6 +2051,11 @@ pub struct OpenedBy {
     /// The opener's name as it last was.
     #[serde(default)]
     pub title: String,
+    /// The sessions above the opener, nearest first, written when the opener
+    /// is closed: from then on its own record no longer says. Empty while it
+    /// is open, and for an opener a person opened.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub above: Vec<u64>,
 }
 
 /// A program outside a pane that opened a session.
@@ -2532,6 +2551,7 @@ mod tests {
             tell_opener: Some(false),
             session_host: Some(false),
             script_sessions: Some(false),
+            session_messages: Some(false),
             on_quit: Some("stop".to_string()),
             codex_drive: Some(true),
             claude_code_button_visible: Some(true),
