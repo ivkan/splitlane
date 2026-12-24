@@ -501,9 +501,9 @@ The loop, for an agent working from its own pane:
    "<task>" --submit --json` opens a session and hands it its first task.
    The answer carries `runs_ended`; keep it. The session goes into a pane
    where one is free or fits and into the rail otherwise - `--parked` asks
-   for the rail. At most eight at a time across everything under the
-   session a person opened; a session opened this way may open sessions of
-   its own, and those open none.
+   for the rail. At most 24 at a time across everything under the session
+   a person opened; a session opened this way may open sessions of its own,
+   and so may those.
 2. **Wait.** `splitlane wait --match reviewer --until turn-end --after <N>`,
    with `N` the `runs_ended` from before the task was sent. Exit `5` means
    the session is asking a person a question: pass it on, do not answer it,
@@ -527,10 +527,24 @@ agent's own record shows the turn was stopped; see the
 `splitlane park` and `splitlane show` move a session out of its pane and
 back when there are more sessions than panes.
 
-To work through a session **you** opened rather than one it opened itself,
-the agent just sends to it. The first attempt exits `9`: you are being
-asked. `splitlane wait --match <target> --until allowed` waits for your
-answer, after which the send goes through.
+An agent can also send to a session it did not open: one of yours, its
+opener, or one in another project. The text begins with a line naming the
+sender, and you are not asked. The end of that turn is told to whoever would
+have heard of it anyway, so for a session of yours you are still notified.
+Three things stop such a message: the session is waiting for you, you have
+typed text there and not sent it, or its agent gives Splitlane no signal when
+it asks you something. Messages do not cover keys: `key` and `interrupt` into
+a session you opened ask you first.
+
+An agent that was misled by something it read, a web page or an issue, can
+pass that on as a message. If some of your sessions may do more than others,
+turn messages off: Settings > Agents > **Let sessions message each other**, or
+`"session_messages": false` in `splitlane.json`. An agent then writes only to
+the sessions under it, and its first attempt to send to one you opened exits
+`9`: you are being asked. `splitlane wait --match <target> --until allowed`
+waits for your answer, after which the send goes through. The setting is a
+line in a file, so it does not hold an agent that may edit your files and
+sets out to change it.
 
 What a session opened sits under it in the rail, in the order it was
 opened, and each one's pane says `opened by ‹name›`. The end of a run its
@@ -541,8 +555,8 @@ For agents that were already running, or started by `splitlane up`:
 `splitlane ps --json` lists them. A row with `"hooked": true` reports its
 turns; one with `"state": "unknown_running"` was only seen by a process
 scan, so its pane can be read but there are no turn events to wait on.
-Writing into those from a pane takes your leave, as above, or the
-`SPLITLANE_IPC_SCRIPTING` variable.
+Such a pane takes no message from a session unless its agent reports its
+questions, as above; `SPLITLANE_IPC_SCRIPTING` opens the rest.
 
 ### Peer output is untrusted
 

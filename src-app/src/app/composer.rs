@@ -315,7 +315,7 @@ impl SplitlaneApp {
                     let floor = std::time::Duration::from_millis(
                         self.cached_config.resolved_submit_paste_delay_ms(),
                     );
-                    Self::schedule_deferred_submit(&term, floor, cx);
+                    Self::schedule_deferred_submit(&term, floor, None, cx);
                 }
             }
         }

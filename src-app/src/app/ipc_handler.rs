@@ -836,6 +836,17 @@ fn agent_from_command(command: &str) -> Option<TerminalAgent> {
     TerminalAgent::from_binary(stem)
 }
 
+/// `text` with nothing in it a terminal program reads as a key press, line
+/// breaks and tabs apart. A carriage return is Enter, so it becomes a line
+/// break.
+fn without_control_keys(text: &str) -> String {
+    text.replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .chars()
+        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        .collect()
+}
+
 /// One tick of the deferred-submit
 /// echo wait, factored pure so the decision table is unit-tested without a
 /// running app. `gen_before` is the pane's `output_generation` snapshot taken
@@ -2965,9 +2976,15 @@ impl SplitlaneApp {
     /// (never an infinite loop); weak-handle guarded so a pane closed mid-wait
     /// drops the write with no orphan or panic. Scheduled off the render thread
     /// via `cx.spawn` (audit 2026-06-04: no blocking I/O on the GPUI thread).
+    ///
+    /// `session` names the session when the text came from another
+    /// session or a program: the Enter is then pressed only if that session
+    /// would still take it ([`Self::takes_the_enter`]). `None` is a person's
+    /// own send.
     pub(crate) fn schedule_deferred_submit(
         terminal: &Entity<TerminalView>,
         floor: Duration,
+        session: Option<crate::app::orchestration::SessionEnter>,
         cx: &mut Context<Self>,
     ) {
         let weak = terminal.downgrade();
@@ -2977,7 +2994,7 @@ impl SplitlaneApp {
         // poll, leaving `gen_now > gen_before` permanently false.
         let gen_before = terminal.read(cx).terminal.output_generation;
         let cap = floor + SUBMIT_ECHO_EXTRA;
-        cx.spawn(async move |_, cx: &mut gpui::AsyncApp| {
+        cx.spawn(async move |this, cx: &mut gpui::AsyncApp| {
             smol::Timer::after(floor).await;
             // `AsyncApp::update` returns the closure value directly, so this is
             // `Option<u64>`: `None` once the pane is gone.
@@ -3001,9 +3018,20 @@ impl SplitlaneApp {
             // Single, separate CR write. Weak-guarded: a pane that vanished
             // between the last poll and here writes nothing.
             cx.update(|cx| {
-                if let Some(t) = weak.upgrade() {
+                let Some(t) = weak.upgrade() else {
+                    return;
+                };
+                let Some(enter) = session else {
                     t.read(cx).send_text("\r");
-                }
+                    return;
+                };
+                let _ = this.update(cx, |app, cx| {
+                    if app.takes_the_enter(enter, &t, cx) {
+                        t.read(cx).send_text("\r");
+                    } else {
+                        app.enter_withheld(enter);
+                    }
+                });
             });
         })
         .detach();
@@ -3915,19 +3943,29 @@ impl SplitlaneApp {
                     return refusal;
                 }
                 let write_target = self.write_target_for(&who, &terminal, cx);
-                let leave =
-                    match crate::app::orchestration::may_write(&who, write_target, gate_open) {
-                        Ok(leave) => leave,
-                        Err(denied) => {
-                            return self.deny_write(
-                                denied,
-                                &who,
-                                write_target,
-                                "surface.send_text",
-                                cx,
-                            );
-                        }
-                    };
+                // An Enter by itself is a key: it sends whatever is on the
+                // line, and nothing would say who pressed it.
+                let write_target = if text.is_empty() {
+                    write_target.for_a_key()
+                } else {
+                    write_target
+                };
+                let leave = match crate::app::orchestration::may_write(
+                    &who,
+                    write_target.clone(),
+                    gate_open,
+                ) {
+                    Ok(leave) => leave,
+                    Err(denied) => {
+                        return self.deny_write(
+                            denied,
+                            &who,
+                            write_target,
+                            "surface.send_text",
+                            cx,
+                        );
+                    }
+                };
                 // What the rail said when the text went in. Text sent into a
                 // turn in flight is taken into that turn or queued behind it,
                 // as the agent decides, and the caller has to know which of
@@ -3935,13 +3973,27 @@ impl SplitlaneApp {
                 let rail_status_at_send = self
                     .rail_snapshot_for(&terminal, write_target.thread_id, cx)
                     .map(|rail| crate::rail_state::status_word(rail.status));
+                // A message carries words and no keys. Written without a paste
+                // around it, an Esc or a Ctrl-C in the text would be pressed.
+                let words;
+                let text = if leave == crate::app::orchestration::WriteLeave::Peer {
+                    words = without_control_keys(text);
+                    if words.trim().is_empty() {
+                        return JsonRpcError::invalid_params("The message has no text in it")
+                            .into_value();
+                    }
+                    words.as_str()
+                } else {
+                    text
+                };
                 // Text one session writes into another says so. A bare submit
                 // writes nothing, so it carries nothing.
                 let marked = match (&who, leave) {
                     (
                         crate::app::orchestration::Caller::Pane(sender),
                         crate::app::orchestration::WriteLeave::Opener
-                        | crate::app::orchestration::WriteLeave::Driver,
+                        | crate::app::orchestration::WriteLeave::Driver
+                        | crate::app::orchestration::WriteLeave::Peer,
                     ) if !text.is_empty() => Some(format!(
                         "{}\n\n{text}",
                         crate::app::orchestration::provenance_line(&sender.title)
@@ -3949,7 +4001,12 @@ impl SplitlaneApp {
                     _ => None,
                 };
                 let sent_length = text.len();
-                let from_opener = marked.is_some();
+                // A message from a session that neither opened this one nor
+                // was given it by the person is not a task handed down: the
+                // sender is not told when the turn ends, so the person still
+                // has to be.
+                let from_peer = leave == crate::app::orchestration::WriteLeave::Peer;
+                let from_opener = marked.is_some() && !from_peer;
                 // A task for an agent that has left would be read by the
                 // shell it left behind, and submitted there it runs as
                 // commands. A script's own write is not held to this: typing
@@ -3963,7 +4020,8 @@ impl SplitlaneApp {
                     (
                         crate::app::orchestration::Caller::Pane(_),
                         crate::app::orchestration::WriteLeave::Opener
-                            | crate::app::orchestration::WriteLeave::Driver,
+                            | crate::app::orchestration::WriteLeave::Driver
+                            | crate::app::orchestration::WriteLeave::Peer,
                     )
                 );
                 if from_session
@@ -3974,6 +4032,15 @@ impl SplitlaneApp {
                     return JsonRpcError::input_not_taken(
                         "The session's agent has exited and a shell reads its pane now; \
                          nothing was sent",
+                    )
+                    .into_value();
+                }
+                // The person's half-typed line is theirs: a message would be
+                // glued to it, and its Enter would send both.
+                if from_peer && terminal.read(cx).keyboard_draft {
+                    return JsonRpcError::input_not_taken(
+                        "A person is typing in that session and has not sent it; nothing was \
+                         sent. Send again later",
                     )
                     .into_value();
                 }
@@ -4032,7 +4099,13 @@ impl SplitlaneApp {
                         &terminal,
                         text.to_string(),
                         submit,
-                        from_opener,
+                        match leave {
+                            _ if from_opener => crate::app::orchestration::TextFrom::Opener,
+                            crate::app::orchestration::WriteLeave::Peer => {
+                                crate::app::orchestration::TextFrom::Peer
+                            }
+                            _ => crate::app::orchestration::TextFrom::Program,
+                        },
                         cx,
                     );
                     return serde_json::json!({
@@ -4071,7 +4144,7 @@ impl SplitlaneApp {
                 // Not on Windows: what a line feed written to a console
                 // there reaches the agent as has not been measured, and read
                 // as Enter it would submit the text in pieces.
-                let typed = from_opener
+                let typed = marked.is_some()
                     && !cfg!(windows)
                     && paste_param != Some(true)
                     // Typing drops control characters; text made of nothing
@@ -4123,12 +4196,36 @@ impl SplitlaneApp {
                 // Submit. The bracketed-paste path defers the `\r` off the render
                 // thread so the agent does not swallow it; the verbatim
                 // path (shell command, or empty-composer submit) sends it inline.
+                let enter_into = |thread_id| crate::app::orchestration::SessionEnter {
+                    thread_id,
+                    message: from_peer,
+                    opening: false,
+                };
                 if submit {
                     if (paste || typed) && !text.is_empty() {
                         let floor = std::time::Duration::from_millis(
                             self.cached_config.resolved_submit_paste_delay_ms(),
                         );
-                        Self::schedule_deferred_submit(&terminal, floor, cx);
+                        Self::schedule_deferred_submit(
+                            &terminal,
+                            floor,
+                            write_target
+                                .thread_id
+                                .filter(|_| from_session)
+                                .map(enter_into),
+                            cx,
+                        );
+                    } else if from_peer {
+                        // Unwrapped and at once is how a script types into a
+                        // shell. A message waits for the same look as above.
+                        Self::schedule_deferred_submit(
+                            &terminal,
+                            std::time::Duration::from_millis(
+                                self.cached_config.resolved_submit_paste_delay_ms(),
+                            ),
+                            write_target.thread_id.map(enter_into),
+                            cx,
+                        );
                     } else {
                         terminal.read(cx).send_text("\r");
                     }
@@ -4152,6 +4249,7 @@ impl SplitlaneApp {
                         match leave {
                             WriteLeave::Opener => "opener",
                             WriteLeave::Driver => "driver",
+                            WriteLeave::Peer => "peer",
                             WriteLeave::Keyholder => "key",
                             WriteLeave::LaunchVariable => "script",
                         }
@@ -4172,7 +4270,7 @@ impl SplitlaneApp {
                 }
                 let submit_mode = if submit && typed && !text.is_empty() {
                     serde_json::Value::String("deferred_typed_cr".to_string())
-                } else if submit && paste && !text.is_empty() {
+                } else if submit && (paste || from_peer) && !text.is_empty() {
                     serde_json::Value::String("deferred_paste_cr".to_string())
                 } else if submit {
                     serde_json::Value::String("inline_cr".to_string())
@@ -4242,10 +4340,14 @@ impl SplitlaneApp {
                         }
                         // A key is typing like any other: Esc on a question
                         // is an answer to it, so the same rules decide.
-                        let write_target = self.write_target_for(&who, &t, cx);
-                        if let Err(denied) =
-                            crate::app::orchestration::may_write(&who, write_target, gate_open)
-                        {
+                        // Not a message, though: it can stop a turn, so what
+                        // lets sessions message each other does not cover it.
+                        let write_target = self.write_target_for(&who, &t, cx).for_a_key();
+                        if let Err(denied) = crate::app::orchestration::may_write(
+                            &who,
+                            write_target.clone(),
+                            gate_open,
+                        ) {
                             return self.deny_write(
                                 denied,
                                 &who,
@@ -5910,6 +6012,21 @@ mod tests {
     /// An agent that picks its own session id gets bound by what it reports.
     /// This is the whole point: before it, only Claude Code - the one CLI that
     /// takes an id from us - could be followed across a restart.
+    /// A message carries words: what a terminal program would read as a key
+    /// is not among them.
+    #[test]
+    fn a_message_has_its_keys_taken_out() {
+        assert_eq!(
+            super::without_control_keys("one\ttwo\r\nthree\rfour"),
+            "one\ttwo\nthree\nfour"
+        );
+        assert_eq!(
+            super::without_control_keys("\u{1b}[A\u{3}stop\u{9b}"),
+            "[Astop"
+        );
+        assert_eq!(super::without_control_keys("\u{3}\u{1b}"), "");
+    }
+
     #[test]
     fn an_unbound_surface_takes_the_reported_session() {
         assert_eq!(

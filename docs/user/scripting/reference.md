@@ -67,8 +67,9 @@ configuration files:
   keyboard stays where it was. `--parked` asks for the rail,
   `--pane` for a pane or a refusal. The answer carries `runs_ended`, the
   number to pass to `wait --after`. A session opened by a session may open
-  sessions of its own; those open none. A session a person opened and every
-  session under it have at most eight running at a time between them.
+  sessions of its own, at any depth. A session a person opened has at most 24
+  running under it at a time, at all levels together. A session opened from
+  outside a pane opens none.
 
   A prompt is written once the agent is there to read it and is not
   submitted without `--submit`. With a prompt, `add` returns when that has
@@ -286,10 +287,10 @@ The environment variables are read from the Splitlane process.
 | --- | --- |
 | Reads: `ls`, `read`, `search`, `ps`, `status`, `watch`, `wait`, `answer` | Always |
 | `new`, `select`, `focus`, `split` without spawn fields | Always |
-| `send`, `key`, `interrupt` (`surface.send_text`, `surface.send_keystroke`, `surface.interrupt`) | `SPLITLANE_IPC_SCRIPTING=1`. From a pane with nothing set: always when the target is a session the caller opened with `add`, and after a person said yes when it is an agent session they opened in the same project. From outside a pane with nothing set: for the session whose key is presented |
+| `send`, `key`, `interrupt` (`surface.send_text`, `surface.send_keystroke`, `surface.interrupt`) | `SPLITLANE_IPC_SCRIPTING=1`. From a pane with nothing set: always when the target is a session the caller opened with `add`, or one under those. `send` also reaches every other agent session, in any open project, while `session_messages` is on and Splitlane can see when that agent asks a person something (Claude Code, Codex, CodeBuddy, OpenCode; Codex once it has taken its first prompt). Otherwise, and always for `key` and `interrupt`: after a person said yes, when the target is an agent session they opened in the same project. From outside a pane with nothing set: for the session whose key is presented |
 | `add` (`surface.add_agent`) | From a pane: always. From outside a pane: always, from a directory of an open project, unless `script_sessions` is `false`; then `SPLITLANE_IPC_ORCHESTRATION=1`, and `SPLITLANE_IPC_SCRIPTING=1` to submit the prompt |
-| `close` | From a pane: for a session the caller opened. From outside a pane: for the session whose key is presented; otherwise `SPLITLANE_IPC_ORCHESTRATION=1` |
-| `park`, `show` | From a pane: for a session the caller opened; `park --asked` for any session but the caller. From outside a pane: `SPLITLANE_IPC_ORCHESTRATION=1` |
+| `close` | From a pane: for a session the caller opened, or one under those. From outside a pane: for the session whose key is presented; otherwise `SPLITLANE_IPC_ORCHESTRATION=1` |
+| `park`, `show` | From a pane: for a session the caller opened, or one under those; `park --asked` for any session but the caller. From outside a pane: `SPLITLANE_IPC_ORCHESTRATION=1` |
 | `app.dispatch_action`, `surface.send_answer` | `SPLITLANE_IPC_SCRIPTING=1` |
 | `up`, `surface.split`, `workspace.up` with `command`, `prompt`, `context` or `env` | `SPLITLANE_IPC_ORCHESTRATION=1` or `SPLITLANE_IPC_SCRIPTING=1` |
 | `flow run` | `SPLITLANE_IPC_ORCHESTRATION=1` or `SPLITLANE_IPC_SCRIPTING=1` |
@@ -312,11 +313,11 @@ A call a rule refuses returns JSON-RPC error `-32004` with the reason under
 | `not_from_a_pane` | The caller is in no pane of this app, presented no key for the target, and the launch variable for the call is not set |
 | `no_project_here` | `add` from outside a pane: the current directory is in no project open in Splitlane |
 | `script_ceiling` | `add` from outside a pane: eight sessions opened that way are already running |
-| `not_yours` | The target is not a session the caller opened, nor one opened by a session the caller opened |
+| `not_yours` | The target is not a session the caller opened, nor one under those. For `send`: and it takes no messages from other sessions |
 | `self` | The target is the caller's own session |
 | `waiting` | The target is waiting for a person. Only a person answers that; a key from another session would be an answer |
-| `worker_ceiling` | Eight sessions are already running under the session a person opened that the caller belongs to: the caller's own, its opener's, and those its opener's other sessions opened |
-| `opened_session_cannot_open` | The caller was opened by a session that was itself opened by a session, or by a program outside a pane |
+| `worker_ceiling` | 24 sessions are already running under the session a person opened that the caller belongs to, at all levels together |
+| `opened_session_cannot_open` | The caller was opened by a program outside a pane |
 | `no_room` | A pane was required and there is none to give |
 | `other_project` | `close`: the target is in another project |
 | `turn_in_flight` | `close`: the target is in the middle of a turn or waiting for a person; pass `--stop-turn` to close it anyway |
@@ -324,15 +325,20 @@ A call a rule refuses returns JSON-RPC error `-32004` with the reason under
 | `no_interrupt` | `interrupt`: no interrupt key is known for the target's agent |
 | `person_declined` | A person was asked whether the caller may send messages to the target, and said no. They are not asked again until Splitlane restarts, unless they hand the session over from its row's menu |
 
-A write into an agent session a person opened, before they have answered,
-is not a refusal: it returns `-32005` with reason `asked_person` and exit
+A write that needs a person's leave, before they have answered, is not a
+refusal: it returns `-32005` with reason `asked_person` and exit
 `9`. The person is asked in the calling session's own pane, once for the
 pair; repeating the call while the question stands asks nothing new.
+
+A message to a session the caller neither opened nor was allowed to drive is
+also not sent while a person has typed text there and not sent it: the call
+fails as one whose input was not taken, and can be repeated later.
 
 ### Related settings
 
 | `splitlane.json` key | Default | Effect |
 | --- | --- | --- |
+| `session_messages` | `true` | Lets a session in a pane `send` to any agent session without the person being asked |
 | `ai_injection_fence` | `true` | Default for `surface.read`'s `fenced` param |
 | `submit_paste_delay_ms` | `70` (clamped 10-5000) | Delay before Enter after a bracketed-paste send |
 | `agent_stall_threshold_secs` | `60` (clamped 30-86400) | A `thinking` session with no hook activity for this long becomes `stalled` |

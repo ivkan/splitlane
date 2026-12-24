@@ -1735,6 +1735,7 @@ mod tests {
         thread.opened_by = Some(splitlane_config::schema::OpenedBy {
             id: 41,
             title: "plan".to_string(),
+            above: Vec::new(),
         });
         let session = thread_to_surface(&thread, None);
         let restored = thread_from_surface(&session).expect("restores");
