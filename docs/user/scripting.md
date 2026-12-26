@@ -231,8 +231,11 @@ and close them, with nothing switched on. Splitlane tells which pane a call
 comes from by reading the process table, not by asking the caller. See
 [Coordinating agents from a lead agent](#coordinating-agents-from-a-lead-agent).
 
-Into an agent session **you** opened, an agent does not write until you say
-it may. When it tries, nothing is written and the pane of the agent that
+Into an agent session **you** opened, an agent may `send` text without asking,
+unless `session_messages` is off (see
+[Coordinating agents from a lead agent](#coordinating-agents-from-a-lead-agent)).
+A `key` or `interrupt`, or a `send` with messages off, needs your leave. When
+an agent tries without it, nothing is written and the pane of the agent that
 tried shows a strip under its header - `plan wants to send messages to api`,
 with `Allow` and `Don't allow`. Your answer holds for that pair of sessions
 until you quit Splitlane. You can also decide without being asked: a

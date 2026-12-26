@@ -297,11 +297,12 @@ Settings → Phone → **Pair a phone**. See [Your phone](phone.md).
 
 - **CLI and JSON-RPC.** The `splitlane` binary is also a command-line client for
   a running app over a local socket: `splitlane ls`, `read`, `send`, `wait`,
-  `watch`, `up` and `flow`. An agent in a pane may type into the sessions it
-  opened itself and the ones those opened, and into one you opened once you
-  allow it; a script outside
-  a pane may type into the sessions it opened with `splitlane add`. Typing
-  into any other pane is off until you enable it. See
+  `watch`, `up` and `flow`. An agent in a pane may send text to any agent
+  session, the ones you opened included, unless you turn
+  `session_messages` off; keys and interrupts reach the sessions it opened,
+  and one of yours once you allow it. A script outside a pane may type into
+  the sessions it opened with `splitlane add`. Typing into a shell pane
+  you opened is off until you enable it. See
   [Scripting](scripting.md) and the [reference](scripting/reference.md).
 - **MCP bridge.** `splitlane mcp install` registers a read-only MCP server with
   the agents it finds, so one agent can list, read and search another pane's

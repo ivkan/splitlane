@@ -265,9 +265,10 @@ Where Splitlane goes a different way on purpose:
 - Agents run in ordinary terminals, the same as outside the app. Conductor
   puts them in its own chat interface and keeps its terminal mode experimental.
 - herdr and cmux both give agents an API that can send input to another pane.
-  In Splitlane the MCP bridge can only read. An agent types into the sessions
-  it opened itself, and into one you opened only after you allow it; typing
-  into any other pane stays off until you start Splitlane with it switched on.
+  In Splitlane the MCP bridge can only read. An agent can send text to any
+  agent session, the ones you opened included, and one setting turns that off.
+  Keys and interrupts reach the sessions it opened; in one of yours they ask
+  you first.
 - The diff of what the agents changed and the project's file tree are in the
   same window.
 
@@ -352,8 +353,8 @@ DirectX on Windows.
 **Does it run agents for me, or in the cloud?**
 Neither. The agents are the CLIs installed on your machine, signed in with your
 own accounts, running in ordinary terminals. Splitlane never sends a prompt on
-its own. An agent can send one to a session it opened itself or one of those
-opened, and to a session you opened only after you say it may. A script of
+its own. An agent can send one to any agent session, the ones you opened
+included, and one setting turns that off. A script of
 yours can open a session with a task and write to the sessions it opened;
 into any other pane it types only when you start Splitlane with that
 switched on. A paired phone
