@@ -13,9 +13,9 @@ How it learns that an agent needs you:
 What it does:
 
 - A project's sessions run in terminal panes: a row, a column or a grid of four. A rail lists every project and session with its status.
-- In a git repository each agent session you start gets its own worktree and branch.
+- In a git repository each agent session you start gets its own worktree and branch, unless you turn that off for the project.
 - An agent can open sessions of its own, hand them tasks and read their answers: up to 24 at a time, at any depth.
-- Agent sessions can send text to each other. This is on by default and one setting turns it off.
+- Claude Code, Codex, CodeBuddy and OpenCode sessions can be sent text by other agent sessions without asking you. This is on by default and one setting turns it off.
 - On macOS and Linux the agents keep working when the window is closed.
 - A paired phone can follow the sessions and answer them, with end-to-end encryption.
 

@@ -82,7 +82,7 @@
       <h2>Where Splitlane goes a different way on purpose</h2>
       <ul>
         <li>Agents run in ordinary terminals, the same as outside the app. Conductor puts them in its own chat interface and keeps its terminal mode experimental.</li>
-        <li>herdr and cmux both give agents an API that can send input to another pane. In Splitlane the MCP bridge can only read. An agent can send text to any agent session, the ones you opened included, and one setting turns that off. Keys and interrupts reach the sessions it opened; in one of yours they ask you first.</li>
+        <li>herdr and cmux both give agents an API that can send input to another pane. In Splitlane the MCP bridge can only read. An agent can send text to other agent sessions, yours included, where the target is an agent that reports its questions (Claude Code, Codex, CodeBuddy, OpenCode), and one setting turns that off. Keys and interrupts reach the sessions it opened; one of yours in the same project takes them only after you allow it.</li>
         <li>The diff of what the agents changed and the project's file tree are in the same window.</li>
       </ul>
 
