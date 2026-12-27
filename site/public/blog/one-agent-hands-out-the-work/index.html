@@ -56,7 +56,7 @@
       <h1 id="title">One agent hands out the work: coordinating agent sessions in Splitlane</h1>
 
       <p>For a while my loop with two agents looked like this: Claude Code writes a change, I copy its answer, paste it into a Codex pane with "review this", wait, copy the review back. Splitlane has a menu item for that (<strong>Send last answer to</strong> another pane), but I was still the one carrying text between panes and noticing when each side had finished.</p>
-      <p>An agent in a pane can do that carrying itself: open other agent sessions, hand each a task, wait for its turn to end, read the answer and close it. That has worked since 0.2.0 (9 October 2026). 0.4.0 (22 November 2026) changed how it looks on screen and let it go one level deeper.</p>
+      <p>An agent in a pane can do that carrying itself: open other agent sessions, hand each a task, wait for its turn to end, read the answer and close it. That has worked since 0.2.0 (9 October 2026). 0.4.0 (22 November 2026) changed how it looks on screen and let it go one level deeper. 0.8.0 (24 December 2026) removed the depth limit, raised the number of sessions and let sessions message each other; the limits and rules below are updated for it.</p>
 
       <h2 id="the-loop-as-the-agent-runs-it">The loop, as the agent runs it</h2>
       <p>Nothing has to be installed first. Each time Splitlane starts, it writes a skill for Claude Code and Codex (<code>skills/splitlane-fleet/SKILL.md</code> under <code>~/.claude</code>, <code>~/.codex</code> and <code>~/.agents</code>, only where that directory exists). So in a pane you ask in plain words: "open a reviewer session in Splitlane and give it this diff". Underneath, the agent runs the same CLI you can run yourself:</p>
@@ -92,15 +92,16 @@ splitlane close reviewer</code></pre>
 
       <h2 id="what-0-4-0-changed">What 0.4.0 changed</h2>
       <p>Before 0.4.0, opened sessions spread over the other panes, and opening one could replace the coordinator's own pane. Now the first one goes to an empty pane or a new pane beside the coordinator, and every one after it joins that pane as a tab, with a status dot per tab in the header. The coordinator and your other panes stay where they are. With no room at all, the session waits in the rail; <code>add</code> never replaces a pane. After a restart the pane comes back with the same tabs in the same order.</p>
-      <p>The other change is depth. A session opened by another can now open sessions of its own, one level further down, and the limit of eight running sessions is shared by the whole tree.</p>
+      <p>The other change was depth: a session opened by another could open sessions of its own, one level further down. Since 0.8.0 there is no depth limit, and up to 24 running sessions are shared by everything under the session you opened.</p>
 
       <h2 id="what-an-agent-is-not-allowed-to-do">What an agent is not allowed to do</h2>
       <p>Splitlane once had a global switch that let any caller type into any pane (Free access), and 0.2.0 removed it. The rule now is ownership:</p>
       <ul>
-        <li><strong>It reaches only what it opened,</strong> and what those sessions opened. No setting is needed for that, because it is no more than starting a second agent in its own shell. Into a session <strong>you</strong> opened, nothing is written until you allow it: the agent's pane shows <code>plan wants to send messages to api</code>, with Allow and Don't allow. The answer holds for that pair of sessions until you quit.</li>
+        <li><strong>It closes only what it opened,</strong> and what those sessions opened. The skill has it move other sessions off screen only when you ask. Pressing a key or stopping a turn in a session <strong>you</strong> opened, in the same project, needs your Allow.</li>
+        <li><strong>Messages are different, and on by default.</strong> An agent can send text to a Claude Code, Codex, CodeBuddy or OpenCode session in any open project, yours included, without asking. A session that is waiting for you, or holds text you typed and have not sent, takes no message. An agent misled by something it read can pass that on, so if some of your sessions may do more than others, turn off <strong>Let sessions message each other</strong> under Settings &gt; Agents. Then writing into a session you opened needs your Allow.</li>
         <li><strong>A question meant for you stays yours.</strong> No agent types into a session that is waiting for a person, and the notification says which session opened the one that is asking.</li>
         <li><strong>Text from an agent says so.</strong> It arrives after a line starting <code>[Splitlane] Sent by the agent session "&lt;name&gt;", not typed by a person.</code></li>
-        <li><strong>Eight at most, two levels deep.</strong> The sessions an opened session starts open none.</li>
+        <li><strong>24 at most, at any depth.</strong> The 24 are shared by everything under the session you opened.</li>
         <li><strong>Every step is written down.</strong> <code>orchestration.jsonl</code> in the cache directory gets one JSON line per open, refusal, prompt handed over, turn started or ended, wait for a person, exit and close. It records a prompt's length, never its text.</li>
       </ul>
 
@@ -112,7 +113,7 @@ splitlane close reviewer</code></pre>
         <li><strong>A session left open keeps spending.</strong> The skill tells the agent to close each session once its turn is over; a lead that forgets leaves it running in the rail.</li>
         <li><strong>It is local only.</strong> The lead and the sessions it opens run on one machine; there is no SSH and no second computer.</li>
       </ul>
-      <p>The commands, flags and exit codes are in <a href="https://github.com/ivkan/splitlane/blob/main/docs/user/scripting.md#coordinating-agents-from-a-lead-agent">Scripting</a>, and the tab rules in <a href="https://github.com/ivkan/splitlane/blob/main/docs/user/layouts.md">Layouts</a>. Splitlane is my project, free and GPL-3.0-or-later; release builds are macOS (Apple Silicon) and Linux.</p>
+      <p>The commands, flags and exit codes are in <a href="https://github.com/ivkan/splitlane/blob/main/docs/user/scripting.md#coordinating-agents-from-a-lead-agent">Scripting</a>. Splitlane is my project, free and GPL-3.0-or-later; release builds are macOS (Apple Silicon) and Linux.</p>
       <p>If you run a lead agent some other way, I'd like to hear what it does when a session stops on a question.</p>
     </div>
 
